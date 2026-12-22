@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { X, Heart, Reply, Send, Edit2, Check } from "lucide-react";
 import type { Story, CommentItem } from "@/types/story";
-import { supabase } from "@/lib/supabase";
 import { getOrCreateAnonName, setAnonName } from "@/lib/anon-passport";
 
 interface CommentDrawerProps {
@@ -22,6 +21,7 @@ export default function CommentDrawer({
   const [body, setBody] = useState("");
   const [replyTo, setReplyTo] = useState<CommentItem | null>(null);
   const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   const [nickname, setNickname] = useState("Morning Guest");
   const [editingName, setEditingName] = useState(false);
@@ -36,12 +36,15 @@ export default function CommentDrawer({
 
   async function loadComments() {
     setLoading(true);
-    const { data } = await supabase
-      .from("comments")
-      .select("*")
-      .eq("story_id", story.id)
-      .order("created_at", { ascending: true });
-    setComments((data as CommentItem[]) || []);
+    setErrorMsg("");
+    try {
+      const res = await fetch(`/api/comments?storyId=${encodeURIComponent(story.id)}`);
+      const json = await res.json();
+      if (!res.ok) setErrorMsg(json.error || "Failed to load comments");
+      else setComments(json.comments || []);
+    } catch {
+      setErrorMsg("Network error loading comments");
+    }
     setLoading(false);
   }
 
@@ -51,22 +54,29 @@ export default function CommentDrawer({
     if (!clean || submitting) return;
 
     setSubmitting(true);
-    const { data, error } = await supabase
-      .from("comments")
-      .insert({
-        story_id: story.id,
-        parent_id: replyTo ? replyTo.id : null,
-        author_name: nickname,
-        body: clean
-      })
-      .select()
-      .single();
-
-    if (!error && data) {
-      setComments((prev) => [...prev, data as CommentItem]);
-      setBody("");
-      setReplyTo(null);
-      onCommentAdded(story.id);
+    setErrorMsg("");
+    try {
+      const res = await fetch("/api/comments", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storyId: story.id,
+          parentId: replyTo ? replyTo.id : null,
+          authorName: nickname,
+          body: clean
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErrorMsg(json.error || "Could not send comment");
+      } else if (json.comment) {
+        setComments((prev) => [...prev, json.comment]);
+        setBody("");
+        setReplyTo(null);
+        onCommentAdded(story.id);
+      }
+    } catch {
+      setErrorMsg("Network error while sending comment");
     }
     setSubmitting(false);
   }
@@ -75,7 +85,11 @@ export default function CommentDrawer({
     setComments((prev) =>
       prev.map((c) => (c.id === commentId ? { ...c, hearts_count: c.hearts_count + 1 } : c))
     );
-    await supabase.rpc("increment_comment_heart", { p_comment_id: commentId });
+    await fetch("/api/comments", {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ commentId })
+    }).catch(() => {});
   }
 
   function saveNickname() {
@@ -89,15 +103,15 @@ export default function CommentDrawer({
   const getReplies = (parentId: string) => comments.filter((c) => c.parent_id === parentId);
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="w-full md:max-w-md h-[78dvh] md:h-[600px] bg-neutral-900 border-t md:border border-white/15 rounded-t-3xl md:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-        {/* Header */}
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm">
+      <div className="w-full md:max-w-md h-[82dvh] md:h-[600px] bg-neutral-900 border-t md:border border-white/15 rounded-t-3xl md:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div>
             <h3 className="font-bold text-sm">Community Notes ({comments.length})</h3>
             <p className="text-[11px] text-neutral-400 line-clamp-1">{story.title}</p>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
           >
@@ -105,7 +119,6 @@ export default function CommentDrawer({
           </button>
         </div>
 
-        {/* Nickname Bar (Zero-Login Identity) */}
         <div className="px-5 py-2 bg-neutral-950/60 border-b border-white/5 flex items-center justify-between text-xs">
           <span className="text-neutral-400">Posting as:</span>
           {editingName ? (
@@ -116,12 +129,13 @@ export default function CommentDrawer({
                 maxLength={30}
                 className="bg-neutral-800 border border-white/20 rounded-md px-2 py-0.5 text-xs text-white focus:outline-none"
               />
-              <button onClick={saveNickname} className="text-emerald-400 hover:text-emerald-300">
+              <button type="button" onClick={saveNickname} className="text-emerald-400">
                 <Check className="w-4 h-4" />
               </button>
             </div>
           ) : (
             <button
+              type="button"
               onClick={() => setEditingName(true)}
               className="flex items-center gap-1.5 font-semibold text-amber-300 hover:underline"
             >
@@ -131,7 +145,12 @@ export default function CommentDrawer({
           )}
         </div>
 
-        {/* Daftar Komentar & Balasan */}
+        {errorMsg && (
+          <div className="mx-4 mt-3 rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-300">
+            {errorMsg}
+          </div>
+        )}
+
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
           {loading ? (
             <p className="text-center text-xs text-neutral-400 py-8">Loading good vibes...</p>
@@ -155,6 +174,7 @@ export default function CommentDrawer({
                     </div>
                     <p className="text-sm text-neutral-100 leading-snug">{comment.body}</p>
                     <button
+                      type="button"
                       onClick={() => setReplyTo(comment)}
                       className="inline-flex items-center gap-1 text-[11px] text-neutral-400 hover:text-white pt-0.5"
                     >
@@ -163,6 +183,7 @@ export default function CommentDrawer({
                   </div>
 
                   <button
+                    type="button"
                     onClick={() => handleHeart(comment.id)}
                     className="flex flex-col items-center text-neutral-400 hover:text-rose-400 transition pt-1"
                   >
@@ -171,7 +192,6 @@ export default function CommentDrawer({
                   </button>
                 </div>
 
-                {/* Nested Replies */}
                 {getReplies(comment.id).map((reply) => (
                   <div
                     key={reply.id}
@@ -184,6 +204,7 @@ export default function CommentDrawer({
                       <p className="text-xs text-neutral-200 leading-snug">{reply.body}</p>
                     </div>
                     <button
+                      type="button"
                       onClick={() => handleHeart(reply.id)}
                       className="flex flex-col items-center text-neutral-400 hover:text-rose-400 transition"
                     >
@@ -197,8 +218,10 @@ export default function CommentDrawer({
           )}
         </div>
 
-        {/* Form Input */}
-        <form onSubmit={handleSubmit} className="p-3 border-t border-white/10 bg-neutral-950">
+        <form
+          onSubmit={handleSubmit}
+          className="p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-white/10 bg-neutral-950"
+        >
           {replyTo && (
             <div className="flex items-center justify-between text-[11px] text-amber-300 mb-2 px-2">
               <span>Replying to {replyTo.author_name}</span>
@@ -218,7 +241,7 @@ export default function CommentDrawer({
             <button
               type="submit"
               disabled={!body.trim() || submitting}
-              className="w-10 h-10 rounded-full bg-amber-300 text-neutral-950 flex items-center justify-center font-bold disabled:opacity-40 transition"
+              className="w-10 h-10 rounded-full bg-amber-300 text-neutral-950 flex items-center justify-center font-bold disabled:opacity-40 transition shrink-0"
             >
               <Send className="w-4 h-4" />
             </button>

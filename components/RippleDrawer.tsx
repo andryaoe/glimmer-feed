@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react";
 import { X, Sparkles, Send } from "lucide-react";
 import type { Story, RippleItem } from "@/types/story";
-import { supabase } from "@/lib/supabase";
 import { getOrCreateAnonName } from "@/lib/anon-passport";
 
 interface RippleDrawerProps {
@@ -28,6 +27,7 @@ export default function RippleDrawer({
   const [note, setNote] = useState("");
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
 
   useEffect(() => {
     loadRipples();
@@ -35,12 +35,15 @@ export default function RippleDrawer({
 
   async function loadRipples() {
     setLoading(true);
-    const { data } = await supabase
-      .from("ripples")
-      .select("*")
-      .eq("story_id", story.id)
-      .order("created_at", { ascending: false });
-    setRipples((data as RippleItem[]) || []);
+    setErrorMsg("");
+    try {
+      const res = await fetch(`/api/ripples?storyId=${encodeURIComponent(story.id)}`);
+      const json = await res.json();
+      if (!res.ok) setErrorMsg(json.error || "Failed to load ripples");
+      else setRipples(json.ripples || []);
+    } catch {
+      setErrorMsg("Network error loading ripples");
+    }
     setLoading(false);
   }
 
@@ -48,30 +51,35 @@ export default function RippleDrawer({
     const clean = textToSend.trim();
     if (clean.length < 3 || submitting) return;
     setSubmitting(true);
+    setErrorMsg("");
 
-    const author = getOrCreateAnonName();
-    const { data, error } = await supabase
-      .from("ripples")
-      .insert({
-        story_id: story.id,
-        author_name: author,
-        action_note: clean
-      })
-      .select()
-      .single();
-
-    if (!error && data) {
-      setRipples((prev) => [data as RippleItem, ...prev]);
-      setNote("");
-      onRippleAdded(story.id);
+    try {
+      const res = await fetch("/api/ripples", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          storyId: story.id,
+          authorName: getOrCreateAnonName(),
+          actionNote: clean
+        })
+      });
+      const json = await res.json();
+      if (!res.ok) {
+        setErrorMsg(json.error || "Could not post ripple");
+      } else if (json.ripple) {
+        setRipples((prev) => [json.ripple, ...prev]);
+        setNote("");
+        onRippleAdded(story.id);
+      }
+    } catch {
+      setErrorMsg("Network error while saving ripple");
     }
     setSubmitting(false);
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/70 backdrop-blur-sm">
-      <div className="w-full md:max-w-md h-[78dvh] md:h-[600px] bg-neutral-900 border-t md:border border-amber-300/25 rounded-t-3xl md:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-        {/* Header */}
+    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm">
+      <div className="w-full md:max-w-md h-[82dvh] md:h-[600px] bg-neutral-900 border-t md:border border-amber-300/25 rounded-t-3xl md:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-amber-300/10">
           <div className="flex items-center gap-2.5">
             <Sparkles className="w-5 h-5 text-amber-300" />
@@ -85,6 +93,7 @@ export default function RippleDrawer({
             </div>
           </div>
           <button
+            type="button"
             onClick={onClose}
             className="w-8 h-8 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center"
           >
@@ -92,7 +101,6 @@ export default function RippleDrawer({
           </button>
         </div>
 
-        {/* Pilihan Aksi Cepat 1-Tap */}
         <div className="px-5 py-3 border-b border-white/10 space-y-2">
           <p className="text-[11px] font-semibold uppercase tracking-wider text-neutral-400">
             Quick pledges (tap to join):
@@ -101,6 +109,7 @@ export default function RippleDrawer({
             {QUICK_IDEAS.map((idea) => (
               <button
                 key={idea}
+                type="button"
                 disabled={submitting}
                 onClick={() => submitRipple(idea)}
                 className="text-left text-xs rounded-full bg-white/5 hover:bg-amber-300/20 border border-white/10 hover:border-amber-300/40 px-3 py-1.5 text-neutral-200 transition"
@@ -111,7 +120,12 @@ export default function RippleDrawer({
           </div>
         </div>
 
-        {/* Daftar Estafet Komunitas */}
+        {errorMsg && (
+          <div className="mx-4 mt-3 rounded-xl bg-rose-500/15 border border-rose-500/30 px-3 py-2 text-xs text-rose-300">
+            {errorMsg}
+          </div>
+        )}
+
         <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
           {loading ? (
             <p className="text-center text-xs text-neutral-400 py-8">Loading ripples...</p>
@@ -140,13 +154,12 @@ export default function RippleDrawer({
           )}
         </div>
 
-        {/* Input Custom */}
         <form
           onSubmit={(e) => {
             e.preventDefault();
             submitRipple(note);
           }}
-          className="p-3 border-t border-white/10 bg-neutral-950 flex items-center gap-2"
+          className="p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-white/10 bg-neutral-950 flex items-center gap-2"
         >
           <input
             value={note}
@@ -158,7 +171,7 @@ export default function RippleDrawer({
           <button
             type="submit"
             disabled={note.trim().length < 3 || submitting}
-            className="w-10 h-10 rounded-full bg-amber-300 text-neutral-950 flex items-center justify-center font-bold disabled:opacity-40 transition"
+            className="w-10 h-10 rounded-full bg-amber-300 text-neutral-950 flex items-center justify-center font-bold disabled:opacity-40 transition shrink-0"
           >
             <Send className="w-4 h-4" />
           </button>

@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronUp, ChevronDown, Sun } from "lucide-react";
+import { ChevronUp, ChevronDown, Sun, RefreshCw } from "lucide-react";
 import type { Story } from "@/types/story";
 import AppShell from "./AppShell";
 import StorySlide from "./StorySlide";
@@ -18,6 +18,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
   const [stories, setStories] = useState<Story[]>(initialStories);
   const [filterType, setFilterType] = useState<"all" | "verified" | "community">("all");
   const [activeIndex, setActiveIndex] = useState(0);
+  const [syncing, setSyncing] = useState(false);
 
   const [commentStory, setCommentStory] = useState<Story | null>(null);
   const [rippleStory, setRippleStory] = useState<Story | null>(null);
@@ -30,7 +31,30 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
 
   const activeStory = visibleStories[activeIndex] || visibleStories[0];
 
-  // Pantau slide mana yang sedang terlihat di layar
+  async function syncLiveStories() {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const res = await fetch("/api/live-sync", { method: "POST" });
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.stories) && json.stories.length > 0) {
+          setStories(json.stories);
+        }
+      }
+    } catch {
+      // Abaikan jika gagal
+    }
+    setSyncing(false);
+  }
+
+  // Jika berita di DB masih sedikit (< 15), otomatis tarik berita real-time online!
+  useEffect(() => {
+    if (initialStories.length < 15) {
+      syncLiveStories();
+    }
+  }, []);
+
   function handleScroll() {
     const el = scrollRef.current;
     if (!el) return;
@@ -47,7 +71,6 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
     el.scrollTo({ top: clamped * el.clientHeight, behavior: "smooth" });
   }
 
-  // Dukungan tombol panah Atas / Bawah di keyboard Desktop
   useEffect(() => {
     function onKeyDown(e: KeyboardEvent) {
       if (commentStory || rippleStory) return;
@@ -72,7 +95,6 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
   return (
     <AppShell rejectedCount={rejectedCount} onStoryCreated={handleStoryCreated}>
       <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
-        {/* Background Ambient Blur khusus Desktop */}
         {activeStory && (
           <div
             className="hidden md:block absolute inset-0 bg-cover bg-center blur-3xl opacity-30 scale-110 transition-all duration-700 pointer-events-none"
@@ -80,13 +102,15 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
           />
         )}
 
-        {/* Header Mengambang: Filter Feed & Audio Mobile */}
-        <header className="absolute top-3 left-0 right-0 z-30 flex items-center justify-between px-4 md:justify-center pointer-events-none">
-          <span className="md:hidden text-sm font-extrabold tracking-tight drop-shadow pointer-events-auto">
-            Glimmer
-          </span>
+        {/* Header Mengambang: Filter Feed + Live Sync + Audio */}
+        <header className="absolute top-3 left-0 right-0 z-30 flex items-center justify-between px-3 sm:px-6 pointer-events-none">
+          <div className="flex items-center gap-2 pointer-events-auto">
+            <span className="md:hidden text-sm font-extrabold tracking-tight drop-shadow">
+              Glimmer
+            </span>
+          </div>
 
-          <div className="flex items-center gap-1 rounded-full bg-black/45 backdrop-blur-md border border-white/15 p-1 pointer-events-auto">
+          <div className="flex items-center gap-1 rounded-full bg-black/50 backdrop-blur-md border border-white/15 p-1 pointer-events-auto">
             {(["all", "verified", "community"] as const).map((tab) => (
               <button
                 key={tab}
@@ -106,12 +130,24 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
             ))}
           </div>
 
-          <div className="md:hidden pointer-events-auto">
-            <AmbientAudio compact />
+          <div className="flex items-center gap-1.5 pointer-events-auto">
+            <button
+              onClick={syncLiveStories}
+              disabled={syncing}
+              title="Fetch latest good news live"
+              className="flex items-center gap-1 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition disabled:opacity-60"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
+              <span className="hidden sm:inline">{syncing ? "Syncing..." : "Live"}</span>
+            </button>
+
+            <div className="md:hidden">
+              <AmbientAudio compact />
+            </div>
           </div>
         </header>
 
-        {/* PANGGUNG FEED TIKTOK (Full-screen di Mobile, Frame 9:16 di Desktop) */}
+        {/* PANGGUNG FEED TIKTOK */}
         <div className="relative w-full h-full md:w-[410px] md:h-[min(90dvh,780px)] md:rounded-3xl md:overflow-hidden md:border md:border-white/15 md:shadow-2xl z-10">
           <div
             ref={scrollRef}
@@ -121,9 +157,11 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
             {visibleStories.length === 0 ? (
               <div className="w-full h-full snap-start flex flex-col items-center justify-center p-8 text-center bg-neutral-900">
                 <Sun className="w-10 h-10 text-amber-300 mb-3" />
-                <h3 className="font-bold text-lg">No stories in this filter yet</h3>
+                <h3 className="font-bold text-lg">
+                  {syncing ? "Fetching fresh good stories..." : "No stories in this filter yet"}
+                </h3>
                 <p className="text-sm text-neutral-400 mt-1">
-                  Switch back to For You or share the first community good moment!
+                  Switch back to For You or tap Live to discover fresh stories!
                 </p>
               </div>
             ) : (
@@ -142,28 +180,35 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
                   </div>
                 ))}
 
-                {/* Kartu Akhir Anti-Doomscroll */}
                 <div className="w-full h-full snap-start snap-always flex flex-col items-center justify-center p-8 text-center bg-gradient-to-b from-neutral-900 to-neutral-950">
                   <div className="w-14 h-14 rounded-full bg-amber-300/15 border border-amber-300/30 flex items-center justify-center mb-4">
                     <Sun className="w-7 h-7 text-amber-300" />
                   </div>
                   <h2 className="font-serif text-3xl text-white">You&apos;re all caught up</h2>
                   <p className="text-sm text-neutral-400 mt-2 max-w-xs leading-relaxed">
-                    New verified good news is discovered automatically every 3 hours. Go enjoy your day—or share something kind you noticed!
+                    New verified good news is discovered automatically every 3 hours and on demand.
                   </p>
-                  <button
-                    onClick={() => scrollToSlide(0)}
-                    className="mt-6 rounded-full bg-white text-neutral-950 px-5 py-2 text-xs font-bold hover:bg-neutral-200 transition"
-                  >
-                    Back to Top
-                  </button>
+                  <div className="flex items-center gap-2 mt-6">
+                    <button
+                      onClick={() => scrollToSlide(0)}
+                      className="rounded-full bg-white text-neutral-950 px-5 py-2 text-xs font-bold hover:bg-neutral-200 transition"
+                    >
+                      Back to Top
+                    </button>
+                    <button
+                      onClick={syncLiveStories}
+                      className="rounded-full bg-amber-300 text-neutral-950 px-5 py-2 text-xs font-bold hover:brightness-105 transition"
+                    >
+                      {syncing ? "Syncing..." : "Load Fresh Stories"}
+                    </button>
+                  </div>
                 </div>
               </>
             )}
           </div>
         </div>
 
-        {/* Tombol Navigasi Atas/Bawah khusus Desktop */}
+        {/* Tombol Navigasi Desktop */}
         <div className="hidden md:flex flex-col gap-2 ml-5 z-20">
           <button
             onClick={() => scrollToSlide(activeIndex - 1)}
@@ -184,7 +229,6 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
         </div>
       </div>
 
-      {/* Drawers Interaksi Sosial (Dibuat di Bagian 4) */}
       {commentStory && (
         <CommentDrawer
           story={commentStory}

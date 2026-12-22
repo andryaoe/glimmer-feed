@@ -14,7 +14,7 @@ import {
   Users
 } from "lucide-react";
 import type { Story } from "@/types/story";
-import { supabase } from "@/lib/supabase";
+
 import { getStoredIdSet, toggleStoredId } from "@/lib/anon-passport";
 
 interface StorySlideProps {
@@ -69,7 +69,7 @@ export default function StorySlide({
       setLikesCount((c) => c + 1);
       setBurst(true);
       setTimeout(() => setBurst(false), 900);
-      await supabase.rpc("increment_story_like", { p_story_id: story.id });
+      await fetch("/api/like", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ storyId: story.id, action: "like" }) }).catch(() => {});
     } else {
       setLikesCount((c) => Math.max(0, c - 1));
     }
@@ -102,7 +102,7 @@ export default function StorySlide({
   async function handleFlag() {
     if (flagged) return;
     setFlagged(true);
-    await supabase.rpc("flag_story", { p_story_id: story.id });
+    await fetch("/api/like", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ storyId: story.id, action: "flag" }) }).catch(() => {});
     if (onStoryHidden && story.flag_count + 1 >= 3) {
       onStoryHidden(story.id);
     }
