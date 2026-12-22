@@ -123,7 +123,7 @@ export default function AppShell({
       {/* =========================================
           MOBILE: FIXED BOTTOM NAVBAR (< md)
       ========================================= */}
-      <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 border-t border-white/10 bg-neutral-950/95 backdrop-blur-lg flex items-center justify-around px-1 z-50 pb-[env(safe-area-inset-bottom)]">
+      <nav className="md:hidden fixed bottom-0 left-0 right-0 h-16 border-t border-white/10 bg-neutral-950/95 backdrop-blur-lg flex items-center justify-around px-1 z-30 pb-[env(safe-area-inset-bottom)]">
         <Link
           href="/"
           className={`flex flex-col items-center justify-center gap-0.5 w-14 py-1 transition ${

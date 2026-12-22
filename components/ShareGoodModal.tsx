@@ -63,7 +63,7 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm p-0 md:p-4">
+    <div className="fixed inset-0 z-[100] flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm p-0 md:p-4">
       <div className="w-full md:max-w-lg max-h-[90dvh] overflow-y-auto bg-neutral-900 border-t md:border border-white/15 rounded-t-3xl md:rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">

@@ -78,7 +78,7 @@ export default function RippleDrawer({
   }
 
   return (
-    <div className="fixed inset-0 z-50 flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm">
+    <div className="fixed inset-0 z-[100] flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm">
       <div className="w-full md:max-w-md h-[82dvh] md:h-[600px] bg-neutral-900 border-t md:border border-amber-300/25 rounded-t-3xl md:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
         <div className="flex items-center justify-between px-5 py-4 border-b border-white/10 bg-amber-300/10">
           <div className="flex items-center gap-2.5">
@@ -126,7 +126,7 @@ export default function RippleDrawer({
           </div>
         )}
 
-        <div className="flex-1 overflow-y-auto px-5 py-4 space-y-3">
+        <div className="flex-1 min-h-0 overflow-y-auto px-5 py-4 space-y-3">
           {loading ? (
             <p className="text-center text-xs text-neutral-400 py-8">Loading ripples...</p>
           ) : ripples.length === 0 ? (
@@ -159,7 +159,7 @@ export default function RippleDrawer({
             e.preventDefault();
             submitRipple(note);
           }}
-          className="p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-white/10 bg-neutral-950 flex items-center gap-2"
+          className="shrink-0 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-white/10 bg-neutral-950 flex items-center gap-2"
         >
           <input
             value={note}
