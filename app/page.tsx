@@ -1,4 +1,5 @@
 import { getServerSupabase } from "@/lib/supabase-server";
+import { interleaveStories } from "@/lib/mix-stories";
 import FeedView from "@/components/FeedView";
 import type { Story } from "@/types/story";
 
@@ -12,13 +13,15 @@ export default async function HomePage() {
       .select("*")
       .eq("is_hidden", false)
       .order("created_at", { ascending: false })
-      .limit(60),
+      .limit(80),
     supabase.from("rejected_logs").select("*", { count: "exact", head: true })
   ]);
 
+  const mixedStories = interleaveStories((stories as Story[]) || []);
+
   return (
     <FeedView
-      initialStories={(stories as Story[]) || []}
+      initialStories={mixedStories}
       rejectedCount={rejectedCount || 0}
     />
   );

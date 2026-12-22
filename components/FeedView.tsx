@@ -39,7 +39,13 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
       if (res.ok) {
         const json = await res.json();
         if (Array.isArray(json.stories) && json.stories.length > 0) {
-          setStories(json.stories);
+          setStories((prev) => {
+            // Pertahankan posisi slide yang sedang dibaca, tambahkan cerita baru
+            const existingIds = new Set(prev.map((p) => p.id));
+            const brandNew = (json.stories as Story[]).filter((s) => !existingIds.has(s.id));
+            if (brandNew.length === 0) return json.stories;
+            return [...brandNew, ...prev];
+          });
         }
       }
     } catch {
@@ -48,11 +54,13 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
     setSyncing(false);
   }
 
-  // Jika berita di DB masih sedikit (< 15), otomatis tarik berita real-time online!
+  // Otomatis sync real-time online saat halaman dibuka + tiap 2 menit
   useEffect(() => {
-    if (initialStories.length < 15) {
+    syncLiveStories();
+    const timer = setInterval(() => {
       syncLiveStories();
-    }
+    }, 120000);
+    return () => clearInterval(timer);
   }, []);
 
   function handleScroll() {
@@ -102,7 +110,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
           />
         )}
 
-        {/* Header Mengambang: Filter Feed + Live Sync + Audio */}
+        {/* Header Mengambang */}
         <header className="absolute top-3 left-0 right-0 z-30 flex items-center justify-between px-3 sm:px-6 pointer-events-none">
           <div className="flex items-center gap-2 pointer-events-auto">
             <span className="md:hidden text-sm font-extrabold tracking-tight drop-shadow">
@@ -134,11 +142,15 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
             <button
               onClick={syncLiveStories}
               disabled={syncing}
-              title="Fetch latest good news live"
-              className="flex items-center gap-1 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition disabled:opacity-60"
+              title="Real-time online sync"
+              className="flex items-center gap-1.5 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition disabled:opacity-70"
             >
-              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-              <span className="hidden sm:inline">{syncing ? "Syncing..." : "Live"}</span>
+              {syncing ? (
+                <RefreshCw className="w-3 h-3 animate-spin" />
+              ) : (
+                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              )}
+              <span className="text-[11px]">{syncing ? "Syncing" : "Live"}</span>
             </button>
 
             <div className="md:hidden">
@@ -161,7 +173,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
                   {syncing ? "Fetching fresh good stories..." : "No stories in this filter yet"}
                 </h3>
                 <p className="text-sm text-neutral-400 mt-1">
-                  Switch back to For You or tap Live to discover fresh stories!
+                  Switch back to For You or share the first community good moment!
                 </p>
               </div>
             ) : (
@@ -186,7 +198,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
                   </div>
                   <h2 className="font-serif text-3xl text-white">You&apos;re all caught up</h2>
                   <p className="text-sm text-neutral-400 mt-2 max-w-xs leading-relaxed">
-                    New verified good news is discovered automatically every 3 hours and on demand.
+                    Glimmer checks live global sources automatically so fresh good things keep arriving.
                   </p>
                   <div className="flex items-center gap-2 mt-6">
                     <button
@@ -199,7 +211,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
                       onClick={syncLiveStories}
                       className="rounded-full bg-amber-300 text-neutral-950 px-5 py-2 text-xs font-bold hover:brightness-105 transition"
                     >
-                      {syncing ? "Syncing..." : "Load Fresh Stories"}
+                      {syncing ? "Syncing..." : "Check Live Now"}
                     </button>
                   </div>
                 </div>
