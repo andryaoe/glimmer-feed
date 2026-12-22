@@ -47,8 +47,8 @@ export default function AppShell({
         <div className="space-y-6">
           {/* Logo */}
           <Link href="/" className="flex items-center justify-center lg:justify-start gap-2.5 px-2">
-            <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-amber-300 via-orange-300 to-rose-300 flex items-center justify-center text-neutral-950 shadow-lg shadow-amber-500/20">
-              <Sparkles className="w-5 h-5" />
+            <div className="w-9 h-9 rounded-xl overflow-hidden shadow-lg shadow-amber-500/20">
+              <img src="/icon.png" alt="Glimmer" className="w-9 h-9 rounded-xl object-cover" />
             </div>
             <div className="hidden lg:block">
               <span className="text-lg font-extrabold tracking-tight">Glimmer</span>

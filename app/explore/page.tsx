@@ -1,23 +1,26 @@
-import { supabase } from "@/lib/supabase";
+import { getServerSupabase } from "@/lib/supabase-server";
+import { interleaveStories } from "@/lib/mix-stories";
 import ExploreClient from "@/components/ExploreClient";
 import type { Story } from "@/types/story";
 
 export const dynamic = "force-dynamic";
+export const revalidate = 0;
 
 export default async function ExplorePage() {
+  const supabase = getServerSupabase();
   const [{ data: stories }, { count: rejectedCount }] = await Promise.all([
     supabase
       .from("stories")
       .select("*")
       .eq("is_hidden", false)
       .order("created_at", { ascending: false })
-      .limit(60),
+      .limit(100),
     supabase.from("rejected_logs").select("*", { count: "exact", head: true })
   ]);
 
   return (
     <ExploreClient
-      stories={(stories as Story[]) || []}
+      initialStories={interleaveStories((stories as Story[]) || [])}
       rejectedCount={rejectedCount || 0}
     />
   );

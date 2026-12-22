@@ -1,0 +1,22 @@
+{
+  "accountAssociation": {
+    "header": "eyJmaWQiOjc1NTQ2NiwidHlwZSI6ImN1c3RvZHkiLCJrZXkiOiIweEUxNEIxNkEwMDRkOTg4OUQ0ODNDNkUxMzI5M2RmYzY5YTAyZjNjQ2MifQ",
+    "payload": "eyJkb21haW4iOiJnbGltbWVyLWZlZWQudmVyY2VsLmFwcCJ9",
+    "signature": "xY7OBiX7rkdvLT3HNhA6bwE92AiaVduDVLb6LXWsQJY5cvrouOczxfkyfP1CFMefLIcRAkALB9REkxEqT7tIFxs="
+  },
+  "frame": {
+    "version": "1",
+    "name": "Glimmer",
+    "iconUrl": "https://glimmer-feed.vercel.app/icon.png",
+    "homeUrl": "https://glimmer-feed.vercel.app",
+    "imageUrl": "https://glimmer-feed.vercel.app/image.png",
+    "buttonTitle": "Open Glimmer",
+    "splashImageUrl": "https://glimmer-feed.vercel.app/splash.png",
+    "splashBackgroundColor": "#0a0a0d",
+    "webhookUrl": "https://glimmer-feed.vercel.app/api/webhook",
+    "subtitle": "Only good things in the world",
+    "description": "A TikTok-style social feed celebrating verified kindness, science breakthroughs, and nature recoveries.",
+    "primaryCategory": "social",
+    "tags": ["hopecore", "goodnews", "social", "poidh"]
+  }
+}

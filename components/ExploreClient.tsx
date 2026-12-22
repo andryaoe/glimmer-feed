@@ -1,22 +1,45 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
-import { Search, MapPin, Heart, Sparkles } from "lucide-react";
+import { Search, MapPin, Heart, Sparkles, RefreshCw } from "lucide-react";
 import type { Story } from "@/types/story";
 import AppShell from "./AppShell";
 
 const CATEGORIES = ["All", "Kindness", "Nature", "Science", "Community", "Health"];
 
 export default function ExploreClient({
-  stories,
+  initialStories,
   rejectedCount
 }: {
-  stories: Story[];
+  initialStories: Story[];
   rejectedCount: number;
 }) {
+  const [stories, setStories] = useState<Story[]>(initialStories);
   const [query, setQuery] = useState("");
   const [cat, setCat] = useState("All");
+  const [syncing, setSyncing] = useState(false);
+
+  async function syncExplore() {
+    if (syncing) return;
+    setSyncing(true);
+    try {
+      const res = await fetch("/api/live-sync", { method: "POST" });
+      if (res.ok) {
+        const json = await res.json();
+        if (Array.isArray(json.stories) && json.stories.length > 0) {
+          setStories(json.stories);
+        }
+      }
+    } catch {
+      // Abaikan jika gagal
+    }
+    setSyncing(false);
+  }
+
+  useEffect(() => {
+    syncExplore();
+  }, []);
 
   const filtered = stories.filter((s) => {
     const matchCat = cat === "All" || s.category === cat;
@@ -30,12 +53,24 @@ export default function ExploreClient({
   });
 
   return (
-    <AppShell rejectedCount={rejectedCount}>
-      <div className="h-full overflow-y-auto px-4 sm:px-8 py-6 space-y-6">
+    <AppShell
+      rejectedCount={rejectedCount}
+      onStoryCreated={(newStory) => setStories((prev) => [newStory, ...prev])}
+    >
+      <div className="h-full overflow-y-auto px-4 sm:px-8 py-6">
         <div className="max-w-5xl mx-auto space-y-4">
-          <h1 className="font-serif text-3xl sm:text-4xl">Explore Good Around the World</h1>
+          <div className="flex items-center justify-between gap-3">
+            <h1 className="font-serif text-3xl sm:text-4xl">Explore Good Around the World</h1>
+            <button
+              onClick={syncExplore}
+              disabled={syncing}
+              className="inline-flex items-center gap-1.5 rounded-full bg-neutral-900 border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-emerald-300 hover:bg-white/10 shrink-0 transition"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
+              <span>{syncing ? "Updating..." : `${stories.length} Stories`}</span>
+            </button>
+          </div>
 
-          {/* Search & Category Chips */}
           <div className="relative">
             <Search className="w-4 h-4 text-neutral-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
@@ -62,7 +97,6 @@ export default function ExploreClient({
             ))}
           </div>
 
-          {/* Grid Poster 9:16 */}
           <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 sm:gap-4 pb-8">
             {filtered.map((story) => (
               <Link
