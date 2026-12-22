@@ -1,0 +1,217 @@
+"use client";
+
+import { useEffect, useRef, useState } from "react";
+import { ChevronUp, ChevronDown, Sun } from "lucide-react";
+import type { Story } from "@/types/story";
+import AppShell from "./AppShell";
+import StorySlide from "./StorySlide";
+import AmbientAudio from "./AmbientAudio";
+import CommentDrawer from "./CommentDrawer";
+import RippleDrawer from "./RippleDrawer";
+
+interface FeedViewProps {
+  initialStories: Story[];
+  rejectedCount: number;
+}
+
+export default function FeedView({ initialStories, rejectedCount }: FeedViewProps) {
+  const [stories, setStories] = useState<Story[]>(initialStories);
+  const [filterType, setFilterType] = useState<"all" | "verified" | "community">("all");
+  const [activeIndex, setActiveIndex] = useState(0);
+
+  const [commentStory, setCommentStory] = useState<Story | null>(null);
+  const [rippleStory, setRippleStory] = useState<Story | null>(null);
+
+  const scrollRef = useRef<HTMLDivElement | null>(null);
+
+  const visibleStories = stories.filter((s) =>
+    filterType === "all" ? true : s.type === filterType
+  );
+
+  const activeStory = visibleStories[activeIndex] || visibleStories[0];
+
+  // Pantau slide mana yang sedang terlihat di layar
+  function handleScroll() {
+    const el = scrollRef.current;
+    if (!el) return;
+    const h = el.clientHeight;
+    if (h === 0) return;
+    const idx = Math.round(el.scrollTop / h);
+    if (idx !== activeIndex) setActiveIndex(idx);
+  }
+
+  function scrollToSlide(nextIdx: number) {
+    const el = scrollRef.current;
+    if (!el) return;
+    const clamped = Math.max(0, Math.min(nextIdx, visibleStories.length));
+    el.scrollTo({ top: clamped * el.clientHeight, behavior: "smooth" });
+  }
+
+  // Dukungan tombol panah Atas / Bawah di keyboard Desktop
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (commentStory || rippleStory) return;
+      if (e.key === "ArrowDown") {
+        e.preventDefault();
+        scrollToSlide(activeIndex + 1);
+      } else if (e.key === "ArrowUp") {
+        e.preventDefault();
+        scrollToSlide(activeIndex - 1);
+      }
+    }
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  });
+
+  function handleStoryCreated(newStory: Story) {
+    setStories((prev) => [newStory, ...prev]);
+    setFilterType("all");
+    setTimeout(() => scrollToSlide(0), 100);
+  }
+
+  return (
+    <AppShell rejectedCount={rejectedCount} onStoryCreated={handleStoryCreated}>
+      <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
+        {/* Background Ambient Blur khusus Desktop */}
+        {activeStory && (
+          <div
+            className="hidden md:block absolute inset-0 bg-cover bg-center blur-3xl opacity-30 scale-110 transition-all duration-700 pointer-events-none"
+            style={{ backgroundImage: `url(${activeStory.image_url})` }}
+          />
+        )}
+
+        {/* Header Mengambang: Filter Feed & Audio Mobile */}
+        <header className="absolute top-3 left-0 right-0 z-30 flex items-center justify-between px-4 md:justify-center pointer-events-none">
+          <span className="md:hidden text-sm font-extrabold tracking-tight drop-shadow pointer-events-auto">
+            Glimmer
+          </span>
+
+          <div className="flex items-center gap-1 rounded-full bg-black/45 backdrop-blur-md border border-white/15 p-1 pointer-events-auto">
+            {(["all", "verified", "community"] as const).map((tab) => (
+              <button
+                key={tab}
+                onClick={() => {
+                  setFilterType(tab);
+                  setActiveIndex(0);
+                  if (scrollRef.current) scrollRef.current.scrollTop = 0;
+                }}
+                className={`px-3 py-1 rounded-full text-xs font-semibold capitalize transition ${
+                  filterType === tab
+                    ? "bg-white text-neutral-950"
+                    : "text-neutral-300 hover:text-white"
+                }`}
+              >
+                {tab === "all" ? "For You" : tab}
+              </button>
+            ))}
+          </div>
+
+          <div className="md:hidden pointer-events-auto">
+            <AmbientAudio compact />
+          </div>
+        </header>
+
+        {/* PANGGUNG FEED TIKTOK (Full-screen di Mobile, Frame 9:16 di Desktop) */}
+        <div className="relative w-full h-full md:w-[410px] md:h-[min(90dvh,780px)] md:rounded-3xl md:overflow-hidden md:border md:border-white/15 md:shadow-2xl z-10">
+          <div
+            ref={scrollRef}
+            onScroll={handleScroll}
+            className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
+          >
+            {visibleStories.length === 0 ? (
+              <div className="w-full h-full snap-start flex flex-col items-center justify-center p-8 text-center bg-neutral-900">
+                <Sun className="w-10 h-10 text-amber-300 mb-3" />
+                <h3 className="font-bold text-lg">No stories in this filter yet</h3>
+                <p className="text-sm text-neutral-400 mt-1">
+                  Switch back to For You or share the first community good moment!
+                </p>
+              </div>
+            ) : (
+              <>
+                {visibleStories.map((story, idx) => (
+                  <div key={story.id} className="w-full h-full snap-start snap-always">
+                    <StorySlide
+                      story={story}
+                      isActive={idx === activeIndex}
+                      onOpenComments={(s) => setCommentStory(s)}
+                      onOpenRipples={(s) => setRippleStory(s)}
+                      onStoryHidden={(hiddenId) =>
+                        setStories((prev) => prev.filter((item) => item.id !== hiddenId))
+                      }
+                    />
+                  </div>
+                ))}
+
+                {/* Kartu Akhir Anti-Doomscroll */}
+                <div className="w-full h-full snap-start snap-always flex flex-col items-center justify-center p-8 text-center bg-gradient-to-b from-neutral-900 to-neutral-950">
+                  <div className="w-14 h-14 rounded-full bg-amber-300/15 border border-amber-300/30 flex items-center justify-center mb-4">
+                    <Sun className="w-7 h-7 text-amber-300" />
+                  </div>
+                  <h2 className="font-serif text-3xl text-white">You&apos;re all caught up</h2>
+                  <p className="text-sm text-neutral-400 mt-2 max-w-xs leading-relaxed">
+                    New verified good news is discovered automatically every 3 hours. Go enjoy your day—or share something kind you noticed!
+                  </p>
+                  <button
+                    onClick={() => scrollToSlide(0)}
+                    className="mt-6 rounded-full bg-white text-neutral-950 px-5 py-2 text-xs font-bold hover:bg-neutral-200 transition"
+                  >
+                    Back to Top
+                  </button>
+                </div>
+              </>
+            )}
+          </div>
+        </div>
+
+        {/* Tombol Navigasi Atas/Bawah khusus Desktop */}
+        <div className="hidden md:flex flex-col gap-2 ml-5 z-20">
+          <button
+            onClick={() => scrollToSlide(activeIndex - 1)}
+            disabled={activeIndex === 0}
+            aria-label="Previous story"
+            className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center transition disabled:opacity-30"
+          >
+            <ChevronUp className="w-5 h-5" />
+          </button>
+          <button
+            onClick={() => scrollToSlide(activeIndex + 1)}
+            disabled={activeIndex >= visibleStories.length}
+            aria-label="Next story"
+            className="w-11 h-11 rounded-full bg-white/10 hover:bg-white/20 border border-white/15 flex items-center justify-center transition disabled:opacity-30"
+          >
+            <ChevronDown className="w-5 h-5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Drawers Interaksi Sosial (Dibuat di Bagian 4) */}
+      {commentStory && (
+        <CommentDrawer
+          story={commentStory}
+          onClose={() => setCommentStory(null)}
+          onCommentAdded={(storyId) =>
+            setStories((prev) =>
+              prev.map((s) =>
+                s.id === storyId ? { ...s, comments_count: s.comments_count + 1 } : s
+              )
+            )
+          }
+        />
+      )}
+
+      {rippleStory && (
+        <RippleDrawer
+          story={rippleStory}
+          onClose={() => setRippleStory(null)}
+          onRippleAdded={(storyId) =>
+            setStories((prev) =>
+              prev.map((s) =>
+                s.id === storyId ? { ...s, ripples_count: s.ripples_count + 1 } : s
+              )
+            )
+          }
+        />
+      )}
+    </AppShell>
+  );
+}
