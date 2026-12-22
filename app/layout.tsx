@@ -22,7 +22,11 @@ const mono = JetBrains_Mono({
   weight: ["400", "500", "700"]
 });
 
-const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "https://glimmer-feed.vercel.app";
+const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL || "";
+const siteUrl =
+  rawSiteUrl && !rawSiteUrl.includes("localhost")
+    ? rawSiteUrl
+    : "https://glimmer-feed.vercel.app";
 
 const farcasterEmbed = JSON.stringify({
   version: "1",
@@ -34,7 +38,7 @@ const farcasterEmbed = JSON.stringify({
       name: "Glimmer",
       url: siteUrl,
       splashImageUrl: `${siteUrl}/splash.png`,
-      splashBackgroundColor: "#0a0a0d"
+      splashBackgroundColor: "#020836"
     }
   }
 });
@@ -46,20 +50,29 @@ export const metadata: Metadata = {
     "A TikTok-style vertical social feed celebrating verified kindness, scientific breakthroughs, nature recoveries, and everyday hope. Built for poidh bounty #1627.",
   icons: {
     icon: "/icon.png",
+    shortcut: "/icon.png",
     apple: "/icon.png"
   },
   openGraph: {
     title: "Glimmer — Only Good Things Happening in the World",
     description:
       "Scroll through verified good news, real human kindness, and community ripples. Built for poidh bounty #1627.",
+    url: siteUrl,
     type: "website",
-    images: ["/opengraph-image"]
+    images: [
+      {
+        url: `${siteUrl}/glimmer-og.png`,
+        width: 1200,
+        height: 630,
+        alt: "Glimmer — Built for poidh bounty #1627"
+      }
+    ]
   },
   twitter: {
     card: "summary_large_image",
     title: "Glimmer — Only Good Things Happening in the World",
     description: "The doomscroll antidote. Built for poidh bounty #1627.",
-    images: ["/opengraph-image"]
+    images: [`${siteUrl}/glimmer-og.png`]
   },
   other: {
     "fc:miniapp": farcasterEmbed,
@@ -68,7 +81,7 @@ export const metadata: Metadata = {
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0a0a0d",
+  themeColor: "#020836",
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
