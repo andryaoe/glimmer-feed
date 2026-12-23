@@ -4,6 +4,7 @@ import { useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { X, Sparkles, Camera, ImagePlus, Trash2 } from "lucide-react";
 import type { Story, TemplateStyle } from "@/types/story";
+import { playSuccessSfx } from "@/lib/sound-fx";
 import { getOrCreateAnonName } from "@/lib/anon-passport";
 
 interface ShareGoodModalProps {
@@ -105,6 +106,7 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
         return;
       }
 
+      playSuccessSfx();
       if (onCreated) {
         onCreated(json.story);
       } else {

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { X, Heart, Reply, Send, Edit2, Check } from "lucide-react";
 import type { Story, CommentItem } from "@/types/story";
+import { playSuccessSfx } from "@/lib/sound-fx";
 import { getOrCreateAnonName, setAnonName } from "@/lib/anon-passport";
 
 interface CommentDrawerProps {
@@ -73,6 +74,7 @@ export default function CommentDrawer({
         setComments((prev) => [...prev, json.comment]);
         setBody("");
         setReplyTo(null);
+        playSuccessSfx();
         onCommentAdded(story.id);
       }
     } catch {

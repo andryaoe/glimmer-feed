@@ -16,6 +16,7 @@ import {
 import type { Story } from "@/types/story";
 import { getStoredIdSet, toggleStoredId } from "@/lib/anon-passport";
 import ShareModal from "./ShareModal";
+import { playLikeSfx } from "@/lib/sound-fx";
 
 interface StorySlideProps {
   story: Story;
@@ -67,6 +68,7 @@ export default function StorySlide({
     if (added) {
       setLikesCount((c) => c + 1);
       setBurst(true);
+      playLikeSfx();
       setTimeout(() => setBurst(false), 900);
       await fetch("/api/like", {
         method: "POST",

@@ -8,6 +8,7 @@ import StorySlide from "./StorySlide";
 import AmbientAudio from "./AmbientAudio";
 import CommentDrawer from "./CommentDrawer";
 import RippleDrawer from "./RippleDrawer";
+import { playSwipeSfx } from "@/lib/sound-fx";
 
 interface FeedViewProps {
   initialStories: Story[];
@@ -69,7 +70,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
     const h = el.clientHeight;
     if (h === 0) return;
     const idx = Math.round(el.scrollTop / h);
-    if (idx !== activeIndex) setActiveIndex(idx);
+    if (idx !== activeIndex) { setActiveIndex(idx); playSwipeSfx(); }
   }
 
   function scrollToSlide(nextIdx: number) {

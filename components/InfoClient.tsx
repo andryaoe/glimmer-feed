@@ -29,7 +29,7 @@ export default function InfoClient({ logs }: { logs: RejectedLog[] }) {
           <div className="space-y-2">
             <h1 className="font-serif text-3xl sm:text-4xl">Transparency & About Glimmer</h1>
             <p className="text-sm text-neutral-300 leading-relaxed">
-              Glimmer is a TikTok-style vertical social feed dedicated strictly to real, verifiable good news, scientific breakthroughs, nature recoveries, and genuine human kindness.
+              Glimmer is a vertical swipe social feed dedicated strictly to real, verifiable good news, scientific breakthroughs, nature recoveries, and genuine human kindness.
             </p>
           </div>
 

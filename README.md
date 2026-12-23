@@ -2,10 +2,10 @@
 
 Built for [poidh Bounty #1627](https://poidh.xyz/base/bounty/1627).
 
-Glimmer is a TikTok-style vertical social feed dedicated exclusively to real, verifiable positive stories—scientific breakthroughs, nature recoveries, random acts of kindness, and everyday community moments.
+Glimmer is a vertical swipe social feed dedicated exclusively to real, verifiable positive stories—scientific breakthroughs, nature recoveries, random acts of kindness, and everyday community moments.
 
 ## Features
-- **TikTok-Style Photo Mode:** Full-screen vertical snap scrolling with Ken Burns motion, optional generative ambient audio, and 4 dynamic typography templates overlaid on HD photography.
+- **vertical-Style Photo Mode:** Full-screen vertical snap scrolling with Ken Burns motion, optional generative ambient audio, and 4 dynamic typography templates overlaid on HD photography.
 - **Responsive Layout:** Fixed bottom navbar on mobile and fixed left sidebar on desktop.
 - **Zero-Account Social Layer:** Browse, applaud, comment/reply, share, save locally, and pledge real-world actions via **"Pass It On" (Ripples)** without creating an account.
 - **Community Drops:** Visitors can share good moments or verified links (`+ Share Good`), protected by automatic keyword moderation and community flagging.

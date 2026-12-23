@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { X, Sparkles, Send } from "lucide-react";
 import type { Story, RippleItem } from "@/types/story";
+import { playSuccessSfx } from "@/lib/sound-fx";
 import { getOrCreateAnonName } from "@/lib/anon-passport";
 
 interface RippleDrawerProps {
@@ -69,6 +70,7 @@ export default function RippleDrawer({
       } else if (json.ripple) {
         setRipples((prev) => [json.ripple, ...prev]);
         setNote("");
+        playSuccessSfx();
         onRippleAdded(story.id);
       }
     } catch {

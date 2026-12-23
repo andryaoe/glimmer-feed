@@ -48,7 +48,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(cleanSiteUrl),
   title: "Glimmer — Only Good Things Happening in the World",
   description:
-    "A TikTok-style vertical social feed celebrating verified kindness, scientific breakthroughs, nature recoveries, and everyday hope. Built for poidh bounty #1627.",
+    "A vertical swipe social feed celebrating verified kindness, scientific breakthroughs, nature recoveries, and everyday hope. Built for poidh bounty #1627.",
   icons: {
     icon: "/icon.png",
     shortcut: "/icon.png",
