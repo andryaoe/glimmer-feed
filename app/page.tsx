@@ -1,19 +1,24 @@
 import { getServerSupabase } from "@/lib/supabase-server";
 import { interleaveStories } from "@/lib/mix-stories";
 import FeedView from "@/components/FeedView";
-import type { Story } from "@/types/story";
+import type { Story, WhisperItem } from "@/types/story";
 
 export const dynamic = "force-dynamic";
 
 export default async function HomePage() {
   const supabase = getServerSupabase();
-  const [{ data: stories }, { count: rejectedCount }] = await Promise.all([
+  const [{ data: stories }, { data: whispers }, { count: rejectedCount }] = await Promise.all([
     supabase
       .from("stories")
       .select("*")
       .eq("is_hidden", false)
       .order("created_at", { ascending: false })
       .limit(80),
+    supabase
+      .from("whispers")
+      .select("*")
+      .order("created_at", { ascending: false })
+      .limit(20),
     supabase.from("rejected_logs").select("*", { count: "exact", head: true })
   ]);
 
@@ -22,6 +27,7 @@ export default async function HomePage() {
   return (
     <FeedView
       initialStories={mixedStories}
+      initialWhispers={(whispers as WhisperItem[]) || []}
       rejectedCount={rejectedCount || 0}
     />
   );

@@ -1,20 +1,27 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { ChevronUp, ChevronDown, Sun, RefreshCw, Shuffle } from "lucide-react";
-import type { Story } from "@/types/story";
+import type { Story, WhisperItem } from "@/types/story";
 import AppShell from "./AppShell";
 import StorySlide from "./StorySlide";
+import WhisperSlide from "./WhisperSlide";
 import AmbientAudio from "./AmbientAudio";
 import CommentDrawer from "./CommentDrawer";
 import RippleDrawer from "./RippleDrawer";
 import { playSwipeSfx } from "@/lib/sound-fx";
 import { getSeenIds, markStorySeen } from "@/lib/anon-passport";
+import { getSunriseSummary, sortStoriesBySunrise } from "@/lib/sunrise";
 
 interface FeedViewProps {
   initialStories: Story[];
+  initialWhispers: WhisperItem[];
   rejectedCount: number;
 }
+
+type FeedEntry =
+  | { kind: "story"; key: string; data: Story }
+  | { kind: "whisper"; key: string; data: WhisperItem };
 
 function prioritizeUnseen(list: Story[]): Story[] {
   const seen = new Set(getSeenIds());
@@ -23,9 +30,14 @@ function prioritizeUnseen(list: Story[]): Story[] {
   return [...unseen, ...alreadySeen];
 }
 
-export default function FeedView({ initialStories, rejectedCount }: FeedViewProps) {
+export default function FeedView({
+  initialStories,
+  initialWhispers,
+  rejectedCount
+}: FeedViewProps) {
   const [stories, setStories] = useState<Story[]>(initialStories);
-  const [filterType, setFilterType] = useState<"all" | "verified" | "community">("all");
+  const [whispers, setWhispers] = useState<WhisperItem[]>(initialWhispers);
+  const [filterType, setFilterType] = useState<"all" | "sunrise" | "verified" | "community">("all");
   const [activeIndex, setActiveIndex] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [pageNum, setPageNum] = useState(1);
@@ -34,35 +46,59 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
   const [rippleStory, setRippleStory] = useState<Story | null>(null);
 
   const scrollRef = useRef<HTMLDivElement | null>(null);
+  const sunriseBanner = useMemo(() => getSunriseSummary(), []);
 
-  const visibleStories = stories.filter((s) =>
-    filterType === "all" ? true : s.type === filterType
-  );
+  const visibleStories = useMemo(() => {
+    if (filterType === "sunrise") {
+      return sortStoriesBySunrise(stories);
+    }
+    if (filterType === "all") return stories;
+    return stories.filter((s) => s.type === filterType);
+  }, [stories, filterType]);
 
-  const activeStory = visibleStories[activeIndex] || visibleStories[0];
+  // Gabungkan slide berita + "Notes for the Next Scroller" setiap 4 slide!
+  const feedEntries: FeedEntry[] = useMemo(() => {
+    const out: FeedEntry[] = [];
+    let wIdx = 0;
+    visibleStories.forEach((story, idx) => {
+      out.push({ kind: "story", key: `story-${story.id}`, data: story });
+      if ((idx + 1) % 4 === 0 && whispers.length > 0) {
+        const w = whispers[wIdx % whispers.length];
+        out.push({ kind: "whisper", key: `whisper-${w.id}-${idx}`, data: w });
+        wIdx++;
+      }
+    });
+    return out;
+  }, [visibleStories, whispers]);
+
+  const activeEntry = feedEntries[activeIndex];
 
   useEffect(() => {
     setStories((prev) => prioritizeUnseen(prev));
   }, []);
 
   useEffect(() => {
-    if (activeStory?.id) {
-      markStorySeen(activeStory.id);
+    if (activeEntry?.kind === "story") {
+      markStorySeen(activeEntry.data.id);
     }
-    if (visibleStories.length > 5 && activeIndex >= visibleStories.length - 3 && !syncing) {
+    if (feedEntries.length > 5 && activeIndex >= feedEntries.length - 3 && !syncing) {
       const nextPage = pageNum >= 5 ? 1 : pageNum + 1;
       setPageNum(nextPage);
       syncLiveStories(nextPage, true);
     }
-  }, [activeIndex, activeStory?.id]);
+  }, [activeIndex, activeEntry?.key]);
 
   async function syncLiveStories(targetPage = 1, appendMode = false) {
     if (syncing) return;
     setSyncing(true);
     try {
-      const res = await fetch(`/api/live-sync?page=${targetPage}`, { method: "POST" });
-      if (res.ok) {
-        const json = await res.json();
+      const [storyRes, whisperRes] = await Promise.all([
+        fetch(`/api/live-sync?page=${targetPage}`, { method: "POST" }),
+        fetch("/api/whispers")
+      ]);
+
+      if (storyRes.ok) {
+        const json = await storyRes.json();
         if (Array.isArray(json.stories) && json.stories.length > 0) {
           setStories((prev) => {
             const existingIds = new Set(prev.map((p) => p.id));
@@ -73,6 +109,13 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
             if (brandNew.length === 0) return prev;
             return appendMode ? [...prev, ...brandNew] : [...brandNew, ...prev];
           });
+        }
+      }
+
+      if (whisperRes.ok) {
+        const wJson = await whisperRes.json();
+        if (Array.isArray(wJson.whispers) && wJson.whispers.length > 0) {
+          setWhispers(wJson.whispers);
         }
       }
     } catch {
@@ -118,7 +161,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
   function scrollToSlide(nextIdx: number) {
     const el = scrollRef.current;
     if (!el) return;
-    const clamped = Math.max(0, Math.min(nextIdx, visibleStories.length));
+    const clamped = Math.max(0, Math.min(nextIdx, feedEntries.length));
     el.scrollTo({ top: clamped * el.clientHeight, behavior: "smooth" });
   }
 
@@ -146,77 +189,119 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
   return (
     <AppShell rejectedCount={rejectedCount} onStoryCreated={handleStoryCreated}>
       <div className="relative w-full h-full overflow-hidden">
-        {/* Header Mengambang (Bersih di Atas Full Page) */}
-        <header className="absolute top-3 md:top-5 left-0 right-0 z-30 flex items-center justify-between px-3 md:px-8 pointer-events-none">
-          <div className="hidden md:flex items-center pointer-events-auto">
-            <span className="text-xs font-mono text-white/70 bg-black/40 backdrop-blur-md border border-white/10 rounded-full px-3 py-1">
-              {visibleStories.length > 0 ? `${Math.min(activeIndex + 1, visibleStories.length)} / ${visibleStories.length}` : "0"}
-            </span>
-          </div>
+        {/* Header Mengambang */}
+        <header className="absolute top-3 md:top-5 left-0 right-0 z-30 flex flex-col items-center gap-2 px-3 md:px-8 pointer-events-none">
+          <div className="w-full flex items-center justify-between">
+            <div className="hidden md:flex items-center pointer-events-auto">
+              <span className="text-xs font-mono text-white/70 bg-black/40 backdrop-blur-md border border-white/10 rounded-full px-3 py-1">
+                {feedEntries.length > 0 ? `${Math.min(activeIndex + 1, feedEntries.length)} / ${feedEntries.length}` : "0"}
+              </span>
+            </div>
 
-          <div className="flex items-center gap-0.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15 p-1 pointer-events-auto">
-            {(["all", "verified", "community"] as const).map((tab) => (
+            <div className="flex items-center gap-0.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15 p-1 pointer-events-auto">
               <button
-                key={tab}
                 onClick={() => {
-                  setFilterType(tab);
+                  setFilterType("all");
                   setActiveIndex(0);
                   if (scrollRef.current) scrollRef.current.scrollTop = 0;
                 }}
-                className={`px-2.5 sm:px-3.5 py-1 rounded-full text-[11px] sm:text-xs font-semibold capitalize transition ${
-                  filterType === tab
-                    ? "bg-white text-neutral-950"
-                    : "text-neutral-300 hover:text-white"
+                className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold transition ${
+                  filterType === "all" ? "bg-white text-neutral-950" : "text-neutral-300 hover:text-white"
                 }`}
               >
-                {tab === "all" ? "For You" : tab}
+                For You
               </button>
-            ))}
-          </div>
 
-          {/* Tombol Aksi Kanan Atas: Shuffle, Sync (ikon saja), Sound */}
-          <div className="flex items-center gap-1.5 pointer-events-auto">
-            <button
-              type="button"
-              onClick={shuffleFeed}
-              title="Shuffle stories"
-              aria-label="Shuffle stories"
-              className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md flex items-center justify-center text-amber-200 transition"
-            >
-              <Shuffle className="w-4 h-4" />
-            </button>
+              <button
+                onClick={() => {
+                  setFilterType("sunrise");
+                  setActiveIndex(0);
+                  if (scrollRef.current) scrollRef.current.scrollTop = 0;
+                }}
+                className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 transition ${
+                  filterType === "sunrise" ? "bg-amber-300 text-neutral-950" : "text-amber-200 hover:text-white"
+                }`}
+              >
+                <Sun className="w-3 h-3" /> Sunrise
+              </button>
 
-            <button
-              type="button"
-              onClick={() => {
-                const next = pageNum >= 5 ? 1 : pageNum + 1;
-                setPageNum(next);
-                syncLiveStories(next, false);
-              }}
-              disabled={syncing}
-              title={syncing ? "Syncing live stories..." : "Sync live stories"}
-              aria-label="Sync live stories"
-              className="relative w-8 h-8 md:w-9 md:h-9 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md flex items-center justify-center text-emerald-300 transition disabled:opacity-70"
-            >
-              <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
-              {!syncing && (
-                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400" />
-              )}
-            </button>
+              <button
+                onClick={() => {
+                  setFilterType("verified");
+                  setActiveIndex(0);
+                  if (scrollRef.current) scrollRef.current.scrollTop = 0;
+                }}
+                className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold transition ${
+                  filterType === "verified" ? "bg-white text-neutral-950" : "text-neutral-300 hover:text-white"
+                }`}
+              >
+                Verified
+              </button>
 
-            <div className="md:hidden">
-              <AmbientAudio compact />
+              <button
+                onClick={() => {
+                  setFilterType("community");
+                  setActiveIndex(0);
+                  if (scrollRef.current) scrollRef.current.scrollTop = 0;
+                }}
+                className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold transition ${
+                  filterType === "community" ? "bg-white text-neutral-950" : "text-neutral-300 hover:text-white"
+                }`}
+              >
+                Community
+              </button>
+            </div>
+
+            <div className="flex items-center gap-1.5 pointer-events-auto">
+              <button
+                type="button"
+                onClick={shuffleFeed}
+                title="Shuffle stories"
+                aria-label="Shuffle stories"
+                className="w-8 h-8 md:w-9 md:h-9 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md flex items-center justify-center text-amber-200 transition"
+              >
+                <Shuffle className="w-4 h-4" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => {
+                  const next = pageNum >= 5 ? 1 : pageNum + 1;
+                  setPageNum(next);
+                  syncLiveStories(next, false);
+                }}
+                disabled={syncing}
+                title="Sync live stories"
+                aria-label="Sync live stories"
+                className="relative w-8 h-8 md:w-9 md:h-9 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md flex items-center justify-center text-emerald-300 transition disabled:opacity-70"
+              >
+                <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+                {!syncing && (
+                  <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400" />
+                )}
+              </button>
+
+              <div className="md:hidden">
+                <AmbientAudio compact />
+              </div>
             </div>
           </div>
+
+          {/* Banner Puitis Chasing Sunrise */}
+          {filterType === "sunrise" && (
+            <div className="rounded-full bg-amber-300/20 border border-amber-300/35 backdrop-blur-md px-3.5 py-1 text-[11px] font-medium text-amber-100 pointer-events-auto">
+              🌅 {sunriseBanner}
+            </div>
+          )}
         </header>
 
-        {/* PANGGUNG FULL PAGE (Mobile & Desktop) */}
+        {/* PANGGUNG FULL PAGE */}
         <div
           ref={scrollRef}
           onScroll={handleScroll}
           className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
         >
-          {visibleStories.length === 0 ? (
+          {feedEntries.length === 0 ? (
             <div className="w-full h-full snap-start flex flex-col items-center justify-center p-8 text-center bg-neutral-900">
               <Sun className="w-10 h-10 text-amber-300 mb-3" />
               <h3 className="font-bold text-lg">
@@ -228,17 +313,24 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
             </div>
           ) : (
             <>
-              {visibleStories.map((story, idx) => (
-                <div key={story.id} className="w-full h-full snap-start snap-always">
-                  <StorySlide
-                    story={story}
-                    isActive={idx === activeIndex}
-                    onOpenComments={(s) => setCommentStory(s)}
-                    onOpenRipples={(s) => setRippleStory(s)}
-                    onStoryHidden={(hiddenId) =>
-                      setStories((prev) => prev.filter((item) => item.id !== hiddenId))
-                    }
-                  />
+              {feedEntries.map((entry, idx) => (
+                <div key={entry.key} className="w-full h-full snap-start snap-always">
+                  {entry.kind === "story" ? (
+                    <StorySlide
+                      story={entry.data}
+                      isActive={idx === activeIndex}
+                      onOpenComments={(s) => setCommentStory(s)}
+                      onOpenRipples={(s) => setRippleStory(s)}
+                      onStoryHidden={(hiddenId) =>
+                        setStories((prev) => prev.filter((item) => item.id !== hiddenId))
+                      }
+                    />
+                  ) : (
+                    <WhisperSlide
+                      whisper={entry.data}
+                      onWhisperCreated={(newW) => setWhispers((prev) => [newW, ...prev])}
+                    />
+                  )}
                 </div>
               ))}
 
@@ -269,7 +361,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
           )}
         </div>
 
-        {/* Tombol Navigasi Naik/Turun mengambang di kanan tengah khusus Desktop */}
+        {/* Tombol Navigasi Desktop */}
         <div className="hidden md:flex flex-col gap-2 absolute right-8 top-1/2 -translate-y-1/2 z-30">
           <button
             onClick={() => scrollToSlide(activeIndex - 1)}
@@ -281,7 +373,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
           </button>
           <button
             onClick={() => scrollToSlide(activeIndex + 1)}
-            disabled={activeIndex >= visibleStories.length}
+            disabled={activeIndex >= feedEntries.length}
             aria-label="Next story"
             className="w-11 h-11 rounded-full bg-black/50 hover:bg-black/75 backdrop-blur-md border border-white/15 flex items-center justify-center transition disabled:opacity-30"
           >

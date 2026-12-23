@@ -45,3 +45,21 @@ export interface RejectedLog {
   reason: string;
   created_at: string;
 }
+
+export interface WhisperItem {
+  id: string;
+  author_name: string;
+  city: string;
+  message: string;
+  warmth_count: number;
+  replies_count: number;
+  created_at: string;
+}
+
+export interface WhisperReply {
+  id: string;
+  whisper_id: string;
+  author_name: string;
+  body: string;
+  created_at: string;
+}
