@@ -1,9 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { ShieldCheck, ExternalLink, Sparkles, Check, Code2 } from "lucide-react";
+import { ShieldCheck, ExternalLink, Sparkles, Check, Code2, RefreshCw } from "lucide-react";
 import type { RejectedLog } from "@/types/story";
-import { getOrCreateAnonName, setAnonName } from "@/lib/anon-passport";
+import { getOrCreateAnonName, setAnonName, randomizeAnonName } from "@/lib/anon-passport";
 import AppShell from "./AppShell";
 
 export default function InfoClient({ logs }: { logs: RejectedLog[] }) {
@@ -22,6 +22,13 @@ export default function InfoClient({ logs }: { logs: RejectedLog[] }) {
     setTimeout(() => setSavedNotice(false), 2000);
   }
 
+  function handleRandomize() {
+    const fresh = randomizeAnonName();
+    setName(fresh);
+    setSavedNotice(true);
+    setTimeout(() => setSavedNotice(false), 2000);
+  }
+
   return (
     <AppShell rejectedCount={logs.length}>
       <div className="h-full overflow-y-auto px-4 sm:px-8 py-6">
@@ -33,7 +40,6 @@ export default function InfoClient({ logs }: { logs: RejectedLog[] }) {
             </p>
           </div>
 
-          {/* Card Bounty poidh */}
           <div className="rounded-3xl bg-gradient-to-br from-amber-300/15 to-orange-400/10 border border-amber-300/30 p-5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="space-y-1">
               <div className="inline-flex items-center gap-1.5 text-xs font-bold text-amber-300">
@@ -53,7 +59,6 @@ export default function InfoClient({ logs }: { logs: RejectedLog[] }) {
             </a>
           </div>
 
-          {/* Developer Credit */}
           <div className="rounded-2xl bg-neutral-900 border border-white/10 p-5 space-y-3">
             <div className="flex items-center gap-2">
               <Code2 className="w-4 h-4 text-sky-300" />
@@ -93,14 +98,13 @@ export default function InfoClient({ logs }: { logs: RejectedLog[] }) {
             </div>
           </div>
 
-          {/* Anon Passport */}
           <form
             onSubmit={handleSaveName}
             className="rounded-2xl bg-neutral-900 border border-white/10 p-5 space-y-3"
           >
             <h2 className="font-bold text-sm">Your Zero-Login Nickname</h2>
             <p className="text-xs text-neutral-400">
-              Used when you leave comments, post community good moments, or join &quot;Pass It On&quot; ripples.
+              Stored locally in your browser. Different visitors/devices get unique random names—or tap randomize/edit anytime.
             </p>
             <div className="flex items-center gap-2">
               <input
@@ -110,6 +114,14 @@ export default function InfoClient({ logs }: { logs: RejectedLog[] }) {
                 className="flex-1 bg-neutral-950 border border-white/15 rounded-xl px-3.5 py-2 text-sm text-white focus:outline-none focus:border-amber-300"
               />
               <button
+                type="button"
+                onClick={handleRandomize}
+                title="Generate random nickname"
+                className="rounded-xl bg-white/10 hover:bg-white/20 border border-white/15 text-amber-300 p-2.5 transition"
+              >
+                <RefreshCw className="w-4 h-4" />
+              </button>
+              <button
                 type="submit"
                 className="rounded-xl bg-white text-neutral-950 font-bold text-xs px-4 py-2.5 inline-flex items-center gap-1"
               >
@@ -118,7 +130,6 @@ export default function InfoClient({ logs }: { logs: RejectedLog[] }) {
             </div>
           </form>
 
-          {/* The Rejected Bin (Anti-Manufactured Positivity) */}
           <div className="rounded-2xl bg-neutral-900 border border-white/10 p-5 space-y-4">
             <div className="flex items-center gap-2">
               <ShieldCheck className="w-5 h-5 text-emerald-400" />

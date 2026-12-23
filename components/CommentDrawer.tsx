@@ -1,10 +1,10 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { X, Heart, Reply, Send, Edit2, Check } from "lucide-react";
+import { X, Heart, Reply, Send, Edit2, Check, RefreshCw } from "lucide-react";
 import type { Story, CommentItem } from "@/types/story";
 import { playSuccessSfx } from "@/lib/sound-fx";
-import { getOrCreateAnonName, setAnonName } from "@/lib/anon-passport";
+import { getOrCreateAnonName, setAnonName, randomizeAnonName } from "@/lib/anon-passport";
 
 interface CommentDrawerProps {
   story: Story;
@@ -39,7 +39,9 @@ export default function CommentDrawer({
     setLoading(true);
     setErrorMsg("");
     try {
-      const res = await fetch(`/api/comments?storyId=${encodeURIComponent(story.id)}`);
+      const res = await fetch(`/api/comments?storyId=${encodeURIComponent(story.id)}`, {
+        cache: "no-store"
+      });
       const json = await res.json();
       if (!res.ok) setErrorMsg(json.error || "Failed to load comments");
       else setComments(json.comments || []);
@@ -107,7 +109,7 @@ export default function CommentDrawer({
   return (
     <div className="fixed inset-0 z-[100] flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm">
       <div className="w-full md:max-w-md h-[82dvh] md:h-[600px] bg-neutral-900 border-t md:border border-white/15 rounded-t-3xl md:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
-        <div className="flex items-center justify-between px-5 py-4 border-b border-white/10">
+        <div className="shrink-0 flex items-center justify-between px-5 py-4 border-b border-white/10">
           <div>
             <h3 className="font-bold text-sm">Community Notes ({comments.length})</h3>
             <p className="text-[11px] text-neutral-400 line-clamp-1">{story.title}</p>
@@ -121,7 +123,7 @@ export default function CommentDrawer({
           </button>
         </div>
 
-        <div className="px-5 py-2 bg-neutral-950/60 border-b border-white/5 flex items-center justify-between text-xs">
+        <div className="shrink-0 px-5 py-2 bg-neutral-950/60 border-b border-white/5 flex items-center justify-between text-xs">
           <span className="text-neutral-400">Posting as:</span>
           {editingName ? (
             <div className="flex items-center gap-1.5">
@@ -136,14 +138,28 @@ export default function CommentDrawer({
               </button>
             </div>
           ) : (
-            <button
-              type="button"
-              onClick={() => setEditingName(true)}
-              className="flex items-center gap-1.5 font-semibold text-amber-300 hover:underline"
-            >
-              <span>{nickname}</span>
-              <Edit2 className="w-3 h-3" />
-            </button>
+            <div className="flex items-center gap-2.5">
+              <button
+                type="button"
+                onClick={() => {
+                  const fresh = randomizeAnonName();
+                  setNickname(fresh);
+                  setTempName(fresh);
+                }}
+                title="Randomize nickname"
+                className="text-neutral-400 hover:text-amber-300 transition"
+              >
+                <RefreshCw className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={() => setEditingName(true)}
+                className="flex items-center gap-1.5 font-semibold text-amber-300 hover:underline"
+              >
+                <span>{nickname}</span>
+                <Edit2 className="w-3 h-3" />
+              </button>
+            </div>
           )}
         </div>
 
