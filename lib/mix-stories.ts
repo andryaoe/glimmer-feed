@@ -1,11 +1,20 @@
 import type { Story } from "@/types/story";
 
 export function interleaveStories(stories: Story[]): Story[] {
-  // Pisahkan postingan komunitas terbaru agar tetap terasa sosial, lalu selang-seling kategori
+  // Batasi iNaturalist maksimal 3 item di feed agar tidak mendominasi
+  let inatCount = 0;
+  const balanced = stories.filter((s) => {
+    if (s.source_name.includes("iNaturalist")) {
+      inatCount++;
+      return inatCount <= 3;
+    }
+    return true;
+  });
+
   const buckets: Record<string, Story[]> = {};
   const order = ["Kindness", "Science", "Community", "Nature", "Health"];
 
-  for (const story of stories) {
+  for (const story of balanced) {
     const cat = order.includes(story.category) ? story.category : "Kindness";
     if (!buckets[cat]) buckets[cat] = [];
     buckets[cat].push(story);

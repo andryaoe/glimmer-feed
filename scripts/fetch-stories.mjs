@@ -44,7 +44,6 @@ function buildSupabaseHeaders(prefer) {
     "Content-Type": "application/json",
     Prefer: prefer
   };
-  // Kunci legacy (eyJ...) butuh Authorization Bearer, sedangkan sb_secret_... cukup apikey
   if (SUPABASE_SECRET.startsWith("eyJ")) {
     headers.Authorization = `Bearer ${SUPABASE_SECRET}`;
   }
@@ -52,24 +51,23 @@ function buildSupabaseHeaders(prefer) {
 }
 
 const WP_SOURCES = [
-  { name: "Good News Network", url: "https://www.goodnewsnetwork.org/wp-json/wp/v2/posts?per_page=15&_embed", defaultCat: "Kindness" },
-  { name: "Reasons to be Cheerful", url: "https://reasonstobecheerful.world/wp-json/wp/v2/posts?per_page=15&_embed", defaultCat: "Community" },
-  { name: "The Optimist Daily", url: "https://www.optimistdaily.com/wp-json/wp/v2/posts?per_page=15&_embed", defaultCat: "Science" },
-  { name: "Positive News", url: "https://www.positive.news/wp-json/wp/v2/posts?per_page=15&_embed", defaultCat: "Kindness" }
+  { name: "Good News Network", url: "https://www.goodnewsnetwork.org/wp-json/wp/v2/posts?per_page=12&_embed", defaultCat: "Kindness" },
+  { name: "Reasons to be Cheerful", url: "https://reasonstobecheerful.world/wp-json/wp/v2/posts?per_page=12&_embed", defaultCat: "Community" },
+  { name: "The Optimist Daily", url: "https://www.optimistdaily.com/wp-json/wp/v2/posts?per_page=12&_embed", defaultCat: "Science" },
+  { name: "Positive News", url: "https://www.positive.news/wp-json/wp/v2/posts?per_page=12&_embed", defaultCat: "Kindness" }
 ];
 
+// strictPositive: true artinya wajib punya sinyal kabar baik & bebas kata krisis/tragedi
 const RSS_SOURCES = [
-  { name: "NASA APOD", url: "https://science.nasa.gov/feed/apod-basic/", defaultCat: "Science" },
-  { name: "Mongabay Conservation", url: "https://news.mongabay.com/feed/", defaultCat: "Nature" }
+  { name: "Good Good Good", url: "https://www.goodgoodgood.co/articles/rss.xml", defaultCat: "Kindness", strictPositive: false },
+  { name: "Nature.com", url: "https://www.nature.com/nature.rss", defaultCat: "Science", strictPositive: true },
+  { name: "MIT News", url: "https://news.mit.edu/rss/feed", defaultCat: "Science", strictPositive: true },
+  { name: "The Guardian Environment", url: "https://www.theguardian.com/environment/rss", defaultCat: "Nature", strictPositive: true },
+  { name: "The Guardian Science", url: "https://www.theguardian.com/science/rss", defaultCat: "Science", strictPositive: true },
+  { name: "ScienceDaily", url: "https://www.sciencedaily.com/rss/top/science.xml", defaultCat: "Science", strictPositive: true },
+  { name: "Mongabay Conservation", url: "https://news.mongabay.com/feed/", defaultCat: "Nature", strictPositive: true },
+  { name: "NASA APOD", url: "https://science.nasa.gov/feed/apod-basic/", defaultCat: "Science", strictPositive: false }
 ];
-
-const FALLBACK_IMAGES = {
-  Nature: "https://glimmer-feed.vercel.app/api/cover?cat=Naturehttps://upload.wikimedia.org/wikipedia/commons/thumb/3/36/Hopetoun_falls.jpg/1080px-Hopetoun_falls.jpgseed=6",
-  Science: "https://glimmer-feed.vercel.app/api/cover?cat=Sciencehttps://upload.wikimedia.org/wikipedia/commons/thumb/0/0d/Hubble_ultra_deep_field_high_rez_edit1.jpg/1080px-Hubble_ultra_deep_field_high_rez_edit1.jpgseed=4",
-  Kindness: "https://glimmer-feed.vercel.app/api/cover?cat=Kindnesshttps://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Community_garden_in_Manhattan.jpg/1080px-Community_garden_in_Manhattan.jpgseed=1",
-  Community: "https://glimmer-feed.vercel.app/api/cover?cat=Communityhttps://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Sunrise_over_the_mountains.jpg/1080px-Sunrise_over_the_mountains.jpgseed=3",
-  Health: "https://glimmer-feed.vercel.app/api/cover?cat=Communityhttps://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Sunrise_over_the_mountains.jpg/1080px-Sunrise_over_the_mountains.jpgseed=3"
-};
 
 function decodeHtml(str = "") {
   return str
@@ -94,15 +92,20 @@ function getTag(block, tag) {
   return match ? match[1].trim() : "";
 }
 
-function evaluateStory(title, summary) {
+function evaluateStory(title, summary, strictPositive = false) {
   const text = `${title} ${summary}`.toLowerCase();
+
   const fillerPatterns = [
     /\bhoroscope\b/, /\bgift guide\b/, /\bsponsored\b/, /\bbest deals\b/,
     /\bgood news in history\b/, /\bquote of the day\b/, /\bweekly roundup\b/,
-    /\bsubscribe now\b/, /\bpodcast:\b/, /\bwatch:\b/
+    /\bsubscribe now\b/, /\bpodcast:\b/, /\bwatch:\b/, /\bcorrections\b/,
+    /\bbriefing chat\b/
   ];
   if (fillerPatterns.some((re) => re.test(text))) {
     return { ok: false, reason: "Filler / Promo / Listicle" };
+  }
+  if (/\s[–—-]\s*[A-Z][a-z]+\s+[A-Z][a-z]+$/.test(title.trim())) {
+    return { ok: false, reason: "Quote-of-the-day filler" };
   }
 
   const baitPatterns = [
@@ -124,10 +127,21 @@ function evaluateStory(title, summary) {
 
   const harmPatterns = [
     /\bmurder(ed|s)?\b/, /\bmassacre\b/, /\bterrorist\b/, /\bserial killer\b/,
-    /\bdeadly crash\b/, /\bbrutal attack\b/, /\bearthquake kills\b/, /\bscandal\b/
+    /\bdeadly crash\b/, /\bbrutal attack\b/, /\bearthquake kills\b/, /\bscandal\b/,
+    /\bextinction\b/, /\bclimate anxiety\b/, /\bbutchery\b/, /\bextreme drought\b/,
+    /\bfossil fuel expansion\b/, /\bpollution kills\b/, /\bwar crime\b/, /\bfamine\b/,
+    /\bbiodiversity loss\b/, /\bthreatens?\b/, /\bcrisis\b/, /\bwarning\b/, /\bdeadly\b/,
+    /\bfatal\b/, /\bdisaster\b/, /\bcatastroph\b/, /\btoxic\b/, /\bcollapse\b/
   ];
   if (harmPatterns.some((re) => re.test(text))) {
-    return { ok: false, reason: "Harm / Tragedy / Outrage framing" };
+    return { ok: false, reason: "Harm / Crisis / Negative framing" };
+  }
+
+  if (strictPositive) {
+    const positiveSignal = /\b(recover|rebound|restor|protect|discover|thrive|success|save|clean|solar|renewable|breakthrough|cure|treat|vaccine|solve|novel|promise|record|boost|innovat|milestone|grow|heal|help|hope|progress|green|wildlife|reopen|plant|reef|clean energy)\b/;
+    if (!positiveSignal.test(text)) {
+      return { ok: false, reason: "General outlet without clear good-news signal" };
+    }
   }
 
   if (title.length < 12 || title.length > 210) {
@@ -138,9 +152,9 @@ function evaluateStory(title, summary) {
 
 function detectCategory(text, fallback) {
   const t = text.toLowerCase();
-  if (/\b(forest|ocean|coral|whale|bird|species|tree|solar|wind|climate|wildlife|conservation|river|reef)\b/.test(t)) return "Nature";
-  if (/\b(science|scientist|research|study|vaccine|cancer|cure|malaria|telescope|space|nasa|battery|fusion)\b/.test(t)) return "Science";
-  if (/\b(health|hospital|mental|therapy|doctor|patient|sleep|nutrition)\b/.test(t)) return "Health";
+  if (/\b(forest|ocean|coral|whale|bird|species|tree|solar|wind|climate|wildlife|conservation|river|reef|rebound)\b/.test(t)) return "Nature";
+  if (/\b(science|scientist|research|study|vaccine|cancer|cure|malaria|telescope|space|nasa|battery|fusion|quantum|mit)\b/.test(t)) return "Science";
+  if (/\b(health|hospital|mental|therapy|doctor|patient|sleep|nutrition|gene therapy)\b/.test(t)) return "Health";
   if (/\b(city|village|library|school|bike|transit|housing|farmer|community|volunteer)\b/.test(t)) return "Community";
   return fallback || "Kindness";
 }
@@ -187,8 +201,38 @@ function pickTemplateAndHighlight(title, idx) {
   return { template_style: style, highlight_word: highlightWord };
 }
 
+async function resolveImage(rawBlock, articleUrl, category, seed) {
+  const mediaMatch =
+    rawBlock.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
+    rawBlock.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
+    rawBlock.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]+type=["']image\//i) ||
+    rawBlock.match(/<img[^>]+src=["']([^"']+)["']/i);
+
+  if (mediaMatch && mediaMatch[1].startsWith("https://") && !/(avatar|favicon|pixel|1x1)/i.test(mediaMatch[1])) {
+    return decodeHtml(mediaMatch[1]);
+  }
+
+  try {
+    const res = await fetch(articleUrl, {
+      headers: { "User-Agent": "GlimmerBot/1.0" },
+      signal: AbortSignal.timeout(4500)
+    });
+    if (res.ok) {
+      const html = await res.text();
+      const og =
+        html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+        html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+      if (og && og[1].startsWith("https://")) return decodeHtml(og[1]);
+    }
+  } catch {
+    // Abaikan jika gagal
+  }
+
+  return `https://glimmer-feed.vercel.app/api/cover?cat=${encodeURIComponent(category)}&seed=${encodeURIComponent(String(seed))}`;
+}
+
 async function main() {
-  console.log("☀️ Memulai pengambilan cerita baik dunia...");
+  console.log("☀️ Memulai pengambilan cerita baik dari sumber global & jurnal sains...");
   const candidates = [];
   const rejected = [];
 
@@ -198,31 +242,26 @@ async function main() {
         headers: { "User-Agent": "GlimmerBot/1.0" },
         signal: AbortSignal.timeout(12000)
       });
-      if (!res.ok) {
-        console.warn(`⚠️ Gagal buka ${src.name} (${res.status})`);
-        continue;
-      }
+      if (!res.ok) continue;
       const posts = await res.json();
       for (const post of posts) {
         const title = decodeHtml(post.title?.rendered || "");
         const summary = decodeHtml(post.excerpt?.rendered || "").slice(0, 210);
         const link = post.link;
+        const category = detectCategory(`${title} ${summary}`, src.defaultCat);
         const img =
           post._embedded?.["wp:featuredmedia"]?.[0]?.source_url ||
           post.jetpack_featured_media_url ||
-          FALLBACK_IMAGES[src.defaultCat];
+          `https://glimmer-feed.vercel.app/api/cover?cat=${encodeURIComponent(category)}&seed=${post.id}`;
 
         if (!title || !link) continue;
-        const check = evaluateStory(title, summary);
+        const check = evaluateStory(title, summary, false);
         if (!check.ok) {
           rejected.push({ title, source_name: src.name, reason: check.reason });
           continue;
         }
 
-        const category = detectCategory(`${title} ${summary}`, src.defaultCat);
-        const country = detectCountry(`${title} ${summary}`);
         const { template_style, highlight_word } = pickTemplateAndHighlight(title, candidates.length);
-
         candidates.push({
           type: "verified",
           title,
@@ -231,7 +270,7 @@ async function main() {
           source_url: link,
           source_name: src.name,
           category,
-          country,
+          country: detectCountry(`${title} ${summary}`),
           template_style,
           highlight_word,
           created_at: post.date_gmt ? new Date(post.date_gmt + "Z").toISOString() : new Date().toISOString()
@@ -248,45 +287,44 @@ async function main() {
         headers: { "User-Agent": "GlimmerBot/1.0" },
         signal: AbortSignal.timeout(12000)
       });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        console.warn(`⚠️ Gagal buka ${src.name} (${res.status})`);
+        continue;
+      }
       const xml = await res.text();
       const items = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
 
-      for (const item of items.slice(0, 8)) {
+      for (const item of items.slice(0, 12)) {
         const title = decodeHtml(getTag(item, "title"));
-        const link = decodeHtml(getTag(item, "link"));
+        const rawLink = getTag(item, "link") || (item.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] || "");
+        const link = decodeHtml(rawLink).trim();
         const summary = decodeHtml(getTag(item, "description")).slice(0, 210);
+        if (!title || !link.startsWith("http")) continue;
 
-        if (src.name.includes("Mongabay")) {
-          if (!/\b(recover|rebound|restor|protect|discover|thrive|success|save|clean|solar)\b/i.test(`${title} ${summary}`)) {
-            continue;
-          }
-        }
-
-        const check = evaluateStory(title, summary);
+        const check = evaluateStory(title, summary, src.strictPositive);
         if (!check.ok) {
           rejected.push({ title, source_name: src.name, reason: check.reason });
           continue;
         }
 
-        const imgMatch =
-          item.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
-          item.match(/<enclosure[^>]+url=["']([^"']+)["']/i) ||
-          item.match(/<img[^>]+src=["']([^"']+)["']/i);
-        const img = imgMatch ? imgMatch[1] : FALLBACK_IMAGES[src.defaultCat];
-
+        const category = detectCategory(`${title} ${summary}`, src.defaultCat);
+        const img = await resolveImage(item, link, category, candidates.length);
         const { template_style, highlight_word } = pickTemplateAndHighlight(title, candidates.length);
+        const pubDate = getTag(item, "pubDate") || getTag(item, "dc:date");
+        const parsedDate = pubDate && !isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : new Date().toISOString();
+
         candidates.push({
           type: "verified",
           title,
-          summary,
+          summary: summary || `Published by ${src.name}.`,
           image_url: img,
           source_url: link,
           source_name: src.name,
-          category: src.defaultCat,
+          category,
           country: detectCountry(`${title} ${summary}`),
           template_style,
-          highlight_word
+          highlight_word,
+          created_at: parsedDate
         });
       }
     } catch (err) {
@@ -294,9 +332,10 @@ async function main() {
     }
   }
 
+  // Batasi iNaturalist maksimal 1 per run agar tidak membanjiri feed
   try {
     const res = await fetch(
-      "https://api.inaturalist.org/v1/observations?quality_grade=research&threatened=true&photos=true&per_page=4&order_by=created_at",
+      "https://api.inaturalist.org/v1/observations?quality_grade=research&threatened=true&photos=true&per_page=1&order_by=created_at",
       { signal: AbortSignal.timeout(8000) }
     );
     if (res.ok) {
@@ -322,8 +361,8 @@ async function main() {
         });
       }
     }
-  } catch (err) {
-    console.warn("⚠️ iNaturalist dilewati:", err.message);
+  } catch {
+    // Abaikan
   }
 
   console.log(`✅ Lolos filter: ${candidates.length} cerita | 🛡️ Ditolak: ${rejected.length}`);
@@ -335,19 +374,14 @@ async function main() {
       headers: buildSupabaseHeaders("resolution=ignore-duplicates,return=minimal"),
       body: JSON.stringify(story)
     });
-    if (res.ok) {
-      insertedCount++;
-    } else {
-      const errText = await res.text();
-      console.warn(`⚠️ Supabase insert warning (${res.status}):`, errText);
-    }
+    if (res.ok) insertedCount++;
   }
 
   if (rejected.length > 0) {
     await fetch(`${SUPABASE_URL}/rest/v1/rejected_logs`, {
       method: "POST",
       headers: buildSupabaseHeaders("return=minimal"),
-      body: JSON.stringify(rejected.slice(0, 10))
+      body: JSON.stringify(rejected.slice(0, 15))
     }).catch(() => {});
   }
 

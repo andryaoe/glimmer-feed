@@ -6,6 +6,7 @@ import type { Story } from "@/types/story";
 
 function stripHtml(str = "") {
   return str
+    .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
     .replace(/<[^>]+>/g, " ")
     .replace(/&#(\d+);/g, (_, d) => String.fromCharCode(Number(d)))
     .replace(/&amp;/g, "&")
@@ -24,16 +25,23 @@ function getXmlTag(block: string, tag: string) {
   return m ? m[1].trim() : "";
 }
 
-function isCleanPositive(title: string, summary: string) {
+function isCleanPositive(title: string, summary: string, strictPositive = false) {
   const t = `${title} ${summary}`.toLowerCase();
   const bad = [
     /\bhoroscope\b/, /\bgift guide\b/, /\bsponsored\b/, /\bpodcast\b/,
     /quote of the day/, /you won['’]t believe/, /doctors hate/, /will shock you/,
     /\b(kid|boy|girl|child|student|teacher|veteran|elderly)\b.*\b(lunch debt|medical bill|gofundme|fundrais|lemonade stand|donates? sick days)\b/,
-    /\bmurder(ed|s)?\b/, /\bmassacre\b/, /\bterrorist\b/, /\bscandal\b/, /\bcrash\b/, /\bfailure\b/, /\bdelay(ed)?\b/
+    /\bmurder(ed|s)?\b/, /\bmassacre\b/, /\bterrorist\b/, /\bscandal\b/, /\bcrash\b/, /\bfailure\b/, /\bdelay(ed)?\b/,
+    /\bextinction\b/, /\bextreme drought\b/, /\bbutchery\b/, /\bcrisis\b/, /\bthreatens?\b/, /\bwarning\b/, /\bdeadly\b/, /\bdisaster\b/, /\bcollapse\b/
   ];
   const looksLikeQuote = /\s[–—-]\s*[A-Z][a-z]+\s+[A-Z][a-z]+$/.test(title.trim());
-  return !bad.some((re) => re.test(t)) && !looksLikeQuote && title.length >= 12 && title.length <= 200;
+  if (bad.some((re) => re.test(t)) || looksLikeQuote) return false;
+
+  if (strictPositive) {
+    const pos = /\b(recover|rebound|restor|protect|discover|thrive|success|save|clean|solar|renewable|breakthrough|cure|treat|vaccine|solve|novel|promise|record|boost|innovat|milestone|grow|heal|help|hope|progress|green|wildlife|plant|reef|clean energy)\b/;
+    if (!pos.test(t)) return false;
+  }
+  return title.length >= 12 && title.length <= 200;
 }
 
 const COUNTRIES = [
@@ -54,22 +62,11 @@ function detectCountry(text: string) {
 function detectCategory(text: string, fallback: string) {
   const t = text.toLowerCase();
   if (/\b(forest|ocean|coral|whale|bird|species|tree|solar|wildlife|climate|reef)\b/.test(t)) return "Nature";
-  if (/\b(science|research|study|vaccine|cancer|cure|malaria|space|nasa|telescope|battery|launch|orbit|quantum)\b/.test(t)) return "Science";
+  if (/\b(science|research|study|vaccine|cancer|cure|malaria|space|nasa|telescope|battery|launch|orbit|quantum|mit)\b/.test(t)) return "Science";
   if (/\b(health|hospital|mental|therapy|doctor|patient|sleep|nutrition)\b/.test(t)) return "Health";
   if (/\b(city|village|library|school|bike|transit|community|volunteer|farmer)\b/.test(t)) return "Community";
   return fallback;
 }
-
-const WIKI_KINDNESS_PHOTOS = [
-  "https://glimmer-feed.vercel.app/api/cover?cat=Kindnesshttps://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Community_garden_in_Manhattan.jpg/1080px-Community_garden_in_Manhattan.jpgseed=1",
-  "https://glimmer-feed.vercel.app/api/cover?cat=Kindnesshttps://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Biblioth%C3%A8que_Sainte-Genevi%C3%A8ve_01.jpg/1080px-Biblioth%C3%A8que_Sainte-Genevi%C3%A8ve_01.jpgseed=2",
-  "https://glimmer-feed.vercel.app/api/cover?cat=Communityhttps://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Sunrise_over_the_mountains.jpg/1080px-Sunrise_over_the_mountains.jpgseed=3"
-];
-
-const SCIENCE_PHOTOS = [
-  "https://glimmer-feed.vercel.app/api/cover?cat=Sciencehttps://upload.wikimedia.org/wikipedia/commons/thumb/0/0d/Hubble_ultra_deep_field_high_rez_edit1.jpg/1080px-Hubble_ultra_deep_field_high_rez_edit1.jpgseed=4",
-  "https://glimmer-feed.vercel.app/api/cover?cat=Sciencehttps://upload.wikimedia.org/wikipedia/commons/thumb/9/97/The_Earth_seen_from_Apollo_17.jpg/1080px-The_Earth_seen_from_Apollo_17.jpgseed=5"
-];
 
 export async function POST(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -84,12 +81,21 @@ export async function POST(req: Request) {
     { name: "Positive News", url: `https://www.positive.news/wp-json/wp/v2/posts?per_page=8&page=${page}&_embed`, cat: "Kindness" }
   ];
 
-  await Promise.all(
-    wpSources.map(async (src) => {
+  const rssSources = [
+    { name: "Good Good Good", url: "https://www.goodgoodgood.co/articles/rss.xml", cat: "Kindness", strict: false },
+    { name: "Nature.com", url: "https://www.nature.com/nature.rss", cat: "Science", strict: true },
+    { name: "MIT News", url: "https://news.mit.edu/rss/feed", cat: "Science", strict: true },
+    { name: "The Guardian Environment", url: "https://www.theguardian.com/environment/rss", cat: "Nature", strict: true },
+    { name: "The Guardian Science", url: "https://www.theguardian.com/science/rss", cat: "Science", strict: true },
+    { name: "ScienceDaily", url: "https://www.sciencedaily.com/rss/top/science.xml", cat: "Science", strict: true }
+  ];
+
+  await Promise.all([
+    ...wpSources.map(async (src) => {
       try {
         const res = await fetch(src.url, {
           headers: { "User-Agent": "GlimmerLive/1.0" },
-          signal: AbortSignal.timeout(9000)
+          signal: AbortSignal.timeout(8000)
         });
         if (!res.ok) return;
         const posts = await res.json();
@@ -102,7 +108,7 @@ export async function POST(req: Request) {
             post.jetpack_featured_media_url;
 
           if (!title || !link || !img || !img.startsWith("http")) continue;
-          if (!isCleanPositive(title, summary)) continue;
+          if (!isCleanPositive(title, summary, false)) continue;
 
           const words = title.split(" ").filter((w: string) => w.length > 4);
           const highlightWord =
@@ -123,42 +129,60 @@ export async function POST(req: Request) {
           });
         }
       } catch {
-        // Lanjut sumber lain
+        // Lanjut
+      }
+    }),
+    ...rssSources.map(async (src) => {
+      try {
+        const res = await fetch(src.url, {
+          headers: { "User-Agent": "GlimmerLive/1.0" },
+          signal: AbortSignal.timeout(7000)
+        });
+        if (!res.ok) return;
+        const xml = await res.text();
+        const items = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
+        items.slice(0, 8).forEach((item, i) => {
+          const title = stripHtml(getXmlTag(item, "title"));
+          const link = stripHtml(getXmlTag(item, "link"));
+          const summary = stripHtml(getXmlTag(item, "description")).slice(0, 210);
+          if (!title || !link.startsWith("http") || !isCleanPositive(title, summary, src.strict)) return;
+
+          const mediaMatch =
+            item.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
+            item.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
+            item.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]+type=["']image\//i) ||
+            item.match(/<img[^>]+src=["']([^"']+)["']/i);
+          const category = detectCategory(`${title} ${summary}`, src.cat);
+          const img =
+            mediaMatch && mediaMatch[1].startsWith("https://")
+              ? stripHtml(mediaMatch[1])
+              : `https://glimmer-feed.vercel.app/api/cover?cat=${encodeURIComponent(category)}&seed=${i + 1}`;
+
+          const pubDate = getXmlTag(item, "pubDate") || getXmlTag(item, "dc:date");
+          const createdAt =
+            pubDate && !isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : new Date().toISOString();
+
+          candidates.push({
+            type: "verified",
+            title,
+            summary: summary || `Reported by ${src.name}.`,
+            image_url: img,
+            source_url: link,
+            source_name: src.name,
+            category,
+            country: detectCountry(`${title} ${summary}`),
+            template_style: styles[(candidates.length + i) % styles.length],
+            highlight_word: src.cat === "Science" ? "Breakthrough" : null,
+            created_at: createdAt
+          });
+        });
+      } catch {
+        // Lanjut
       }
     })
-  );
+  ]);
 
-  try {
-    const res = await fetch("https://www.sciencedaily.com/rss/top/science.xml", {
-      signal: AbortSignal.timeout(7000)
-    });
-    if (res.ok) {
-      const xml = await res.text();
-      const items = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
-      items.slice(0, 6).forEach((item, i) => {
-        const title = stripHtml(getXmlTag(item, "title").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1"));
-        const link = stripHtml(getXmlTag(item, "link"));
-        const summary = stripHtml(getXmlTag(item, "description").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")).slice(0, 210);
-        if (!title || !link || !isCleanPositive(title, summary)) return;
-        candidates.push({
-          type: "verified",
-          title,
-          summary,
-          image_url: SCIENCE_PHOTOS[i % SCIENCE_PHOTOS.length],
-          source_url: link,
-          source_name: "ScienceDaily",
-          category: detectCategory(`${title} ${summary}`, "Science"),
-          country: detectCountry(`${title} ${summary}`),
-          template_style: "editorial",
-          highlight_word: "Breakthrough",
-          created_at: new Date().toISOString()
-        });
-      });
-    }
-  } catch {
-    // Abaikan
-  }
-
+  // Spaceflight News API (update tiap jam)
   try {
     const offset = (page - 1) * 6;
     const res = await fetch(`https://api.spaceflightnewsapi.net/v4/articles/?limit=6&offset=${offset}`, {
@@ -167,7 +191,7 @@ export async function POST(req: Request) {
     if (res.ok) {
       const json = await res.json();
       for (const art of json.results || []) {
-        if (!art.title || !art.image_url || !isCleanPositive(art.title, art.summary || "")) continue;
+        if (!art.title || !art.image_url || !isCleanPositive(art.title, art.summary || "", false)) continue;
         candidates.push({
           type: "verified",
           title: art.title,
@@ -187,75 +211,11 @@ export async function POST(req: Request) {
     // Abaikan
   }
 
-  try {
-    const nasaQueries = ["earth%20aurora", "nebula%20webb", "coral%20reef%20space"];
-    const q = nasaQueries[(page - 1) % nasaQueries.length];
-    const res = await fetch(
-      `https://images-api.nasa.gov/search?q=${q}&media_type=image&year_start=2024&page=${page}`,
-      { signal: AbortSignal.timeout(6000) }
-    );
-    if (res.ok) {
-      const json = await res.json();
-      for (const item of (json.collection?.items || []).slice(0, 4)) {
-        const meta = item.data?.[0];
-        const img = item.links?.[0]?.href;
-        if (!meta?.title || !img || !meta?.nasa_id) continue;
-        candidates.push({
-          type: "verified",
-          title: meta.title,
-          summary: stripHtml(meta.description || "").slice(0, 210),
-          image_url: img,
-          source_url: `https://images.nasa.gov/details/${meta.nasa_id}`,
-          source_name: "NASA Image Archive",
-          category: "Science",
-          country: "Global",
-          template_style: "highlight",
-          highlight_word: "NASA",
-          created_at: meta.date_created || new Date().toISOString()
-        });
-      }
-    }
-  } catch {
-    // Abaikan
-  }
-
+  // Batasi iNaturalist maksimal 1 per sync
   try {
     const res = await fetch(
-      "https://en.wikipedia.org/w/api.php?action=query&list=logevents&letype=thanksletype=thanks&lelimit=4lelimit=1&format=json",
+      "https://api.inaturalist.org/v1/observations?quality_grade=research&threatened=true&photos=true&per_page=1&order_by=created_at",
       { signal: AbortSignal.timeout(5000) }
-    );
-    if (res.ok) {
-      const json = await res.json();
-      (json.query?.logevents || []).forEach(
-        (ev: { logid: number; user: string; title: string; timestamp: string }, i: number) => {
-          const recipient = (ev.title || "").replace(/^User:/, "");
-          if (!ev.user || !recipient) return;
-          candidates.push({
-            type: "verified",
-            title: `Volunteer ${ev.user} just thanked ${recipient} for helping keep free knowledge alive`,
-            summary: "Real-time public gratitude recorded on Wikipedia's open WikiThanks log.",
-            image_url: WIKI_KINDNESS_PHOTOS[i % WIKI_KINDNESS_PHOTOS.length],
-            source_url: `https://en.wikipedia.org/wiki/Special:Log/thanks?logid=${ev.logid}`,
-            source_name: "Wikipedia Live Thanks",
-            category: "Kindness",
-            country: "Global",
-            template_style: "postcard",
-            highlight_word: "thanked",
-            created_at: ev.timestamp || new Date().toISOString()
-          });
-        }
-      );
-    }
-  } catch {
-    // Abaikan
-  }
-
-  try {
-    const taxaList = ["Aves", "Mammalia", "Plantae", "Insecta"];
-    const taxon = taxaList[(page + new Date().getMinutes()) % taxaList.length];
-    const res = await fetch(
-      `https://api.inaturalist.org/v1/observations?quality_grade=research&photos=true&iconic_taxa=${taxon}&per_page=4&order_by=created_at`,
-      { signal: AbortSignal.timeout(6000) }
     );
     if (res.ok) {
       const json = await res.json();
@@ -268,7 +228,7 @@ export async function POST(req: Request) {
         candidates.push({
           type: "verified",
           title: `Citizen scientist spots ${name} thriving in ${place.split(",").slice(-1)[0].trim()}`,
-          summary: `Verified wildlife observation logged live by ${obs.user?.login || "a volunteer"} on iNaturalist.`,
+          summary: `Verified wildlife observation logged by ${obs.user?.login || "a volunteer"} on iNaturalist.`,
           image_url: img,
           source_url: `https://www.inaturalist.org/observations/${obs.id}`,
           source_name: "iNaturalist Live",
@@ -304,8 +264,10 @@ export async function POST(req: Request) {
     .order("created_at", { ascending: false })
     .limit(300);
 
+  const enriched = await attachRealCounts(supabase, (freshDbStories as Story[]) || []);
+
   return NextResponse.json({
     synced: candidates.length,
-    stories: interleaveStories((freshDbStories as Story[]) || [])
+    stories: interleaveStories(enriched)
   });
 }
