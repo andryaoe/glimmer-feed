@@ -59,7 +59,7 @@ export default function AmbientAudio({ compact = false }: { compact?: boolean })
       }`}
     >
       {playing ? <Volume2 className="w-5 h-5 shrink-0" /> : <VolumeX className="w-5 h-5 shrink-0" />}
-      <span className="hidden lg:inline">{playing ? "Ambient & SFX: On" : "Ambient & SFX: Off"}</span>
+      <span className="inline">{playing ? "Ambient & SFX: On" : "Ambient & SFX: Off"}</span>
     </button>
   );
 }

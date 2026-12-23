@@ -16,24 +16,16 @@ export default function SingleStoryClient({ initialStory }: { initialStory: Stor
 
   return (
     <AppShell>
-      <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
-        {/* Background Ambient Blur Desktop */}
-        <div
-          className="hidden md:block absolute inset-0 bg-cover bg-center blur-3xl opacity-30 scale-110 pointer-events-none"
-          style={{ backgroundImage: `url(${story.image_url})` }}
-        />
-
-        {/* Tombol Back ke Feed */}
+      <div className="relative w-full h-full overflow-hidden">
         <Link
           href="/"
-          className="absolute top-3 left-4 z-30 inline-flex items-center gap-1.5 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-white transition"
+          className="absolute top-3 md:top-5 left-4 md:left-10 z-30 inline-flex items-center gap-1.5 rounded-full bg-black/55 hover:bg-black/75 backdrop-blur-md border border-white/15 px-3.5 py-1.5 text-xs font-semibold text-white transition"
         >
           <ArrowLeft className="w-3.5 h-3.5" />
           Full Feed
         </Link>
 
-        {/* Panggung 9:16 */}
-        <div className="relative w-full h-full md:w-[460px] lg:w-[500px] md:h-[calc(100dvh-2.5rem)] md:rounded-3xl md:overflow-hidden md:border md:border-white/15 md:shadow-2xl z-10">
+        <div className="w-full h-full">
           <StorySlide
             story={story}
             isActive={true}

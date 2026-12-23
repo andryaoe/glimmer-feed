@@ -102,12 +102,12 @@ export default function StorySlide({
     if (story.template_style === "editorial") {
       return (
         <div className="space-y-3">
-          <div className="w-10 h-0.5 bg-amber-300/90" />
-          <h2 className="font-serif text-[28px] sm:text-[32px] leading-[1.12] tracking-tight text-white drop-shadow-md">
+          <div className="w-12 h-0.5 bg-amber-300/90" />
+          <h2 className="font-serif text-[28px] sm:text-[34px] md:text-[42px] leading-[1.1] tracking-tight text-white drop-shadow-md">
             {story.title}
           </h2>
           {story.summary && (
-            <p className="text-xs sm:text-sm text-neutral-200/90 line-clamp-2 leading-relaxed">
+            <p className="text-xs sm:text-sm md:text-base text-neutral-200/90 line-clamp-2 md:line-clamp-3 leading-relaxed max-w-xl">
               {story.summary}
             </p>
           )}
@@ -123,11 +123,11 @@ export default function StorySlide({
               ★ {story.highlight_word}
             </div>
           )}
-          <h2 className="font-sans font-extrabold text-[22px] sm:text-[26px] leading-[1.18] tracking-tight text-white drop-shadow-lg">
+          <h2 className="font-sans font-extrabold text-[22px] sm:text-[28px] md:text-[34px] leading-[1.16] tracking-tight text-white drop-shadow-lg">
             {story.title}
           </h2>
           {story.summary && (
-            <p className="text-xs sm:text-sm text-neutral-200/90 line-clamp-2">
+            <p className="text-xs sm:text-sm md:text-base text-neutral-200/90 line-clamp-2 md:line-clamp-3 max-w-xl">
               {story.summary}
             </p>
           )}
@@ -137,16 +137,18 @@ export default function StorySlide({
 
     if (story.template_style === "postcard") {
       return (
-        <div className="rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 p-3.5 space-y-2 shadow-xl">
-          <div className="flex items-center justify-between text-[10px] font-mono uppercase tracking-wider text-amber-300">
+        <div className="rounded-2xl bg-neutral-950/70 backdrop-blur-md border border-white/15 p-4 md:p-5 space-y-2 shadow-xl max-w-xl">
+          <div className="flex items-center justify-between text-[10px] md:text-xs font-mono uppercase tracking-wider text-amber-300">
             <span>DISPATCH // {story.category}</span>
             <span>{story.country}</span>
           </div>
-          <h2 className="font-sans font-bold text-lg sm:text-xl leading-snug text-white">
+          <h2 className="font-sans font-bold text-lg sm:text-xl md:text-2xl leading-snug text-white">
             {story.title}
           </h2>
           {story.summary && (
-            <p className="text-xs text-neutral-300 line-clamp-2">{story.summary}</p>
+            <p className="text-xs md:text-sm text-neutral-300 line-clamp-2 md:line-clamp-3">
+              {story.summary}
+            </p>
           )}
         </div>
       );
@@ -154,11 +156,11 @@ export default function StorySlide({
 
     return (
       <div className="space-y-2.5">
-        <h2 className="font-sans font-extrabold text-[23px] sm:text-[27px] leading-[1.2] tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.8)]">
+        <h2 className="font-sans font-extrabold text-[23px] sm:text-[28px] md:text-[36px] leading-[1.18] tracking-tight text-white drop-shadow-[0_2px_10px_rgba(0,0,0,0.85)]">
           {renderHighlightedTitle(story.title, story.highlight_word)}
         </h2>
         {story.summary && (
-          <p className="text-xs sm:text-sm text-neutral-200/90 line-clamp-2 leading-relaxed drop-shadow">
+          <p className="text-xs sm:text-sm md:text-base text-neutral-200/90 line-clamp-2 md:line-clamp-3 leading-relaxed drop-shadow max-w-xl">
             {story.summary}
           </p>
         )}
@@ -169,9 +171,10 @@ export default function StorySlide({
   return (
     <>
       <article
-        className="relative w-full h-full overflow-hidden bg-neutral-900 select-none"
+        className="relative w-full h-full overflow-hidden bg-neutral-950 select-none"
         onDoubleClick={handleLike}
       >
+        {/* Foto Full-Bleed */}
         <img
           src={imgSrc}
           alt={story.title}
@@ -181,7 +184,9 @@ export default function StorySlide({
           }`}
         />
 
-        <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-black/30 pointer-events-none" />
+        {/* Scrim Gradasi Halus agar Teks Tajam di Mobile & Desktop */}
+        <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-black/35 pointer-events-none" />
+        <div className="hidden md:block absolute inset-0 bg-gradient-to-r from-black/70 via-transparent to-black/30 pointer-events-none" />
 
         {burst && (
           <div className="absolute inset-0 flex items-center justify-center pointer-events-none z-30">
@@ -189,21 +194,22 @@ export default function StorySlide({
           </div>
         )}
 
-        <div className="absolute bottom-4 left-4 right-16 z-20 space-y-3">
+        {/* Konten Teks & Sumber (Kiri Bawah) */}
+        <div className="absolute bottom-5 left-4 right-16 md:bottom-10 md:left-10 md:right-28 md:max-w-2xl z-20 space-y-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {story.type === "verified" ? (
-              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 border border-emerald-300/30 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-semibold text-emerald-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-400/20 border border-emerald-300/30 backdrop-blur-md px-2.5 py-0.5 text-[11px] md:text-xs font-semibold text-emerald-200">
                 <CheckCircle2 className="w-3 h-3" />
                 Verified
               </span>
             ) : (
-              <span className="inline-flex items-center gap-1 rounded-full bg-amber-300/20 border border-amber-300/30 backdrop-blur-md px-2.5 py-0.5 text-[11px] font-semibold text-amber-200">
+              <span className="inline-flex items-center gap-1 rounded-full bg-amber-300/20 border border-amber-300/30 backdrop-blur-md px-2.5 py-0.5 text-[11px] md:text-xs font-semibold text-amber-200">
                 <Users className="w-3 h-3" />
                 Community {story.author_name ? `• ${story.author_name}` : ""}
               </span>
             )}
 
-            <span className="inline-flex items-center gap-1 rounded-full bg-black/45 border border-white/15 backdrop-blur-md px-2.5 py-0.5 text-[11px] text-neutral-200">
+            <span className="inline-flex items-center gap-1 rounded-full bg-black/45 border border-white/15 backdrop-blur-md px-2.5 py-0.5 text-[11px] md:text-xs text-neutral-200">
               <MapPin className="w-3 h-3 text-amber-300" />
               {story.country} • {story.category}
             </span>
@@ -217,20 +223,21 @@ export default function StorySlide({
                 href={story.source_url}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 px-3 py-1 text-xs font-medium text-white transition"
+                className="inline-flex items-center gap-1.5 rounded-full bg-white/15 hover:bg-white/25 backdrop-blur-md border border-white/20 px-3.5 py-1.5 text-xs font-medium text-white transition"
               >
                 <span>Source: {story.source_name}</span>
                 <ExternalLink className="w-3 h-3" />
               </a>
             ) : (
-              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 backdrop-blur-md px-3 py-1 text-xs text-neutral-300">
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-white/10 backdrop-blur-md px-3.5 py-1.5 text-xs text-neutral-300">
                 Shared directly on Glimmer
               </span>
             )}
           </div>
         </div>
 
-        <div className="absolute bottom-5 right-2.5 z-20 flex flex-col items-center gap-4">
+        {/* Rail Aksi Sosial (Kanan Bawah) */}
+        <div className="absolute bottom-5 right-2.5 md:bottom-10 md:right-8 z-20 flex flex-col items-center gap-4">
           <button
             type="button"
             onClick={handleLike}
@@ -238,7 +245,7 @@ export default function StorySlide({
             aria-label="Applaud story"
           >
             <div
-              className={`w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md border transition active:scale-90 ${
+              className={`w-11 h-11 md:w-12 md:h-12 rounded-full flex items-center justify-center backdrop-blur-md border transition active:scale-90 ${
                 liked
                   ? "bg-rose-500 border-rose-400 text-white shadow-lg shadow-rose-500/30"
                   : "bg-black/45 border-white/15 text-white group-hover:bg-black/65"
@@ -255,7 +262,7 @@ export default function StorySlide({
             className="flex flex-col items-center gap-1 group"
             aria-label="Open comments"
           >
-            <div className="w-11 h-11 rounded-full bg-black/45 border border-white/15 backdrop-blur-md flex items-center justify-center text-white group-hover:bg-black/65 transition active:scale-90">
+            <div className="w-11 h-11 md:w-12 md:h-12 rounded-full bg-black/45 border border-white/15 backdrop-blur-md flex items-center justify-center text-white group-hover:bg-black/65 transition active:scale-90">
               <MessageCircle className="w-5 h-5" />
             </div>
             <span className="text-[11px] font-semibold drop-shadow">{story.comments_count}</span>
@@ -267,7 +274,7 @@ export default function StorySlide({
             className="flex flex-col items-center gap-1 group"
             aria-label="Do this too"
           >
-            <div className="w-11 h-11 rounded-full bg-amber-300/20 border border-amber-300/40 backdrop-blur-md flex items-center justify-center text-amber-300 group-hover:bg-amber-300/35 transition active:scale-90">
+            <div className="w-11 h-11 md:w-12 md:h-12 rounded-full bg-amber-300/20 border border-amber-300/40 backdrop-blur-md flex items-center justify-center text-amber-300 group-hover:bg-amber-300/35 transition active:scale-90">
               <Sparkles className="w-5 h-5" />
             </div>
             <span className="text-[11px] font-semibold text-amber-200 drop-shadow">
@@ -282,7 +289,7 @@ export default function StorySlide({
             aria-label="Save story"
           >
             <div
-              className={`w-11 h-11 rounded-full flex items-center justify-center backdrop-blur-md border transition active:scale-90 ${
+              className={`w-11 h-11 md:w-12 md:h-12 rounded-full flex items-center justify-center backdrop-blur-md border transition active:scale-90 ${
                 saved
                   ? "bg-amber-300 border-amber-200 text-neutral-950"
                   : "bg-black/45 border-white/15 text-white group-hover:bg-black/65"
@@ -299,7 +306,7 @@ export default function StorySlide({
             className="flex flex-col items-center gap-1 group"
             aria-label="Share story"
           >
-            <div className="w-11 h-11 rounded-full bg-black/45 border border-white/15 backdrop-blur-md flex items-center justify-center text-white group-hover:bg-black/65 transition active:scale-90">
+            <div className="w-11 h-11 md:w-12 md:h-12 rounded-full bg-black/45 border border-white/15 backdrop-blur-md flex items-center justify-center text-white group-hover:bg-black/65 transition active:scale-90">
               <Share2 className="w-5 h-5" />
             </div>
             <span className="text-[10px] font-medium drop-shadow">Share</span>
