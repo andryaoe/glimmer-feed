@@ -1,6 +1,5 @@
 import fs from "node:fs";
 import path from "node:path";
-import { createClient } from "@supabase/supabase-js";
 
 function loadLocalEnv() {
   for (const filename of [".env.local", ".env"]) {
@@ -22,17 +21,35 @@ function loadLocalEnv() {
 
 loadLocalEnv();
 
-const SUPABASE_URL = process.env.NEXT_PUBLIC_SUPABASE_URL || process.env.SUPABASE_URL;
-const SUPABASE_SECRET = process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY;
+const SUPABASE_URL = (
+  process.env.NEXT_PUBLIC_SUPABASE_URL ||
+  process.env.SUPABASE_URL ||
+  ""
+).replace(/\/+$/, "");
+
+const SUPABASE_SECRET = (
+  process.env.SUPABASE_SERVICE_ROLE_KEY ||
+  process.env.SUPABASE_SECRET_KEY ||
+  ""
+).trim();
 
 if (!SUPABASE_URL || !SUPABASE_SECRET) {
   console.error("❌ Env NEXT_PUBLIC_SUPABASE_URL atau SUPABASE_SERVICE_ROLE_KEY belum diisi!");
   process.exit(1);
 }
 
-const supabase = createClient(SUPABASE_URL, SUPABASE_SECRET, {
-  auth: { persistSession: false }
-});
+function buildSupabaseHeaders(prefer) {
+  const headers = {
+    apikey: SUPABASE_SECRET,
+    "Content-Type": "application/json",
+    Prefer: prefer
+  };
+  // Kunci legacy (eyJ...) butuh Authorization Bearer, sedangkan sb_secret_... cukup apikey
+  if (SUPABASE_SECRET.startsWith("eyJ")) {
+    headers.Authorization = `Bearer ${SUPABASE_SECRET}`;
+  }
+  return headers;
+}
 
 const WP_SOURCES = [
   { name: "Good News Network", url: "https://www.goodnewsnetwork.org/wp-json/wp/v2/posts?per_page=15&_embed", defaultCat: "Kindness" },
@@ -175,12 +192,11 @@ async function main() {
   const candidates = [];
   const rejected = [];
 
-  // 1. WordPress JSON APIs (cepat, akurat, foto HD terjamin)
   for (const src of WP_SOURCES) {
     try {
       const res = await fetch(src.url, {
         headers: { "User-Agent": "GlimmerBot/1.0" },
-        signal: AbortSignal.timeout(10000)
+        signal: AbortSignal.timeout(12000)
       });
       if (!res.ok) {
         console.warn(`⚠️ Gagal buka ${src.name} (${res.status})`);
@@ -217,7 +233,8 @@ async function main() {
           category,
           country,
           template_style,
-          highlight_word
+          highlight_word,
+          created_at: post.date_gmt ? new Date(post.date_gmt + "Z").toISOString() : new Date().toISOString()
         });
       }
     } catch (err) {
@@ -225,18 +242,17 @@ async function main() {
     }
   }
 
-  // 2. RSS Tambahan (NASA APOD & Mongabay solusi konservasi)
   for (const src of RSS_SOURCES) {
     try {
       const res = await fetch(src.url, {
         headers: { "User-Agent": "GlimmerBot/1.0" },
-        signal: AbortSignal.timeout(10000)
+        signal: AbortSignal.timeout(12000)
       });
       if (!res.ok) continue;
       const xml = await res.text();
       const items = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
 
-      for (const item of items.slice(0, 10)) {
+      for (const item of items.slice(0, 8)) {
         const title = decodeHtml(getTag(item, "title"));
         const link = decodeHtml(getTag(item, "link"));
         const summary = decodeHtml(getTag(item, "description")).slice(0, 210);
@@ -278,10 +294,9 @@ async function main() {
     }
   }
 
-  // 3. iNaturalist Public Records (12 penemuan satwa langka dunia)
   try {
     const res = await fetch(
-      "https://api.inaturalist.org/v1/observations?quality_grade=research&threatened=true&photos=true&per_page=12&order_by=created_at",
+      "https://api.inaturalist.org/v1/observations?quality_grade=research&threatened=true&photos=true&per_page=4&order_by=created_at",
       { signal: AbortSignal.timeout(8000) }
     );
     if (res.ok) {
@@ -302,7 +317,8 @@ async function main() {
           category: "Nature",
           country: detectCountry(place),
           template_style: "postcard",
-          highlight_word: speciesName
+          highlight_word: speciesName,
+          created_at: obs.created_at || new Date().toISOString()
         });
       }
     }
@@ -314,17 +330,31 @@ async function main() {
 
   let insertedCount = 0;
   for (const story of candidates) {
-    const { error } = await supabase
-      .from("stories")
-      .upsert(story, { onConflict: "source_url", ignoreDuplicates: true });
-    if (!error) insertedCount++;
+    const res = await fetch(`${SUPABASE_URL}/rest/v1/stories?on_conflict=source_url`, {
+      method: "POST",
+      headers: buildSupabaseHeaders("resolution=ignore-duplicates,return=minimal"),
+      body: JSON.stringify(story)
+    });
+    if (res.ok) {
+      insertedCount++;
+    } else {
+      const errText = await res.text();
+      console.warn(`⚠️ Supabase insert warning (${res.status}):`, errText);
+    }
   }
 
   if (rejected.length > 0) {
-    await supabase.from("rejected_logs").insert(rejected.slice(0, 10));
+    await fetch(`${SUPABASE_URL}/rest/v1/rejected_logs`, {
+      method: "POST",
+      headers: buildSupabaseHeaders("return=minimal"),
+      body: JSON.stringify(rejected.slice(0, 10))
+    }).catch(() => {});
   }
 
-  console.log(`🎉 Selesai! ${insertedCount} cerita siap di database.`);
+  console.log(`🎉 Selesai! ${insertedCount} cerita berhasil diproses ke Supabase.`);
 }
 
-main();
+main().catch((err) => {
+  console.error("❌ Fatal error:", err);
+  process.exit(1);
+});
