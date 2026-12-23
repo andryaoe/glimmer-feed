@@ -7,11 +7,11 @@ import type { Story } from "@/types/story";
 export const dynamic = "force-dynamic";
 
 const rawSiteUrl = process.env.NEXT_PUBLIC_SITE_URL || "";
-const siteUrl =
+const cleanSiteUrl = (
   rawSiteUrl && !rawSiteUrl.includes("localhost")
     ? rawSiteUrl
-    : "https://glimmer-feed.vercel.app";
-const cleanSiteUrl = siteUrl.replace(/\/+$/, "");
+    : "https://glimmer-feed.vercel.app"
+).replace(/\/+$/, "");
 
 export async function generateMetadata({
   params
@@ -29,7 +29,24 @@ export async function generateMetadata({
     return { title: "Story Not Found — Glimmer" };
   }
 
-  const ogUrl = `${cleanSiteUrl}/story/${params.id}/opengraph-image`;
+  const ogUrl = `${cleanSiteUrl}/api/og/${params.id}`;
+  const fcUrl = `${cleanSiteUrl}/api/og/${params.id}?ratio=3x2`;
+  const storyPageUrl = `${cleanSiteUrl}/story/${params.id}`;
+
+  const storyEmbed = JSON.stringify({
+    version: "1",
+    imageUrl: fcUrl,
+    button: {
+      title: "Read on Glimmer",
+      action: {
+        type: "launch_frame",
+        name: "Glimmer",
+        url: storyPageUrl,
+        splashImageUrl: `${cleanSiteUrl}/splash.png`,
+        splashBackgroundColor: "#020836"
+      }
+    }
+  });
 
   return {
     title: `${data.title} — Glimmer`,
@@ -37,15 +54,19 @@ export async function generateMetadata({
     openGraph: {
       title: data.title,
       description: data.summary || "Shared on Glimmer • Built for poidh bounty #1627",
-      url: `${cleanSiteUrl}/story/${params.id}`,
+      url: storyPageUrl,
       type: "article",
-      images: [{ url: ogUrl, width: 1200, height: 630 }]
+      images: [{ url: ogUrl, width: 1200, height: 630, alt: data.title }]
     },
     twitter: {
       card: "summary_large_image",
       title: data.title,
       description: data.summary || "Shared on Glimmer • Built for poidh bounty #1627",
       images: [ogUrl]
+    },
+    other: {
+      "fc:miniapp": storyEmbed,
+      "fc:frame": storyEmbed
     }
   };
 }
