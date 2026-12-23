@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { supabase } from "@/lib/supabase";
+import { getServerSupabase } from "@/lib/supabase-server";
 
 const PRESET_IMAGES: Record<string, string> = {
   Kindness:
@@ -16,7 +16,7 @@ const PRESET_IMAGES: Record<string, string> = {
 
 const BLOCKED_WORDS = [
   "murder", "kill", "hate", "scam", "crypto airdrop", "free money",
-  "porn", "casino", "betting", "buy followers", "http://"
+  "porn", "casino", "betting", "buy followers"
 ];
 
 async function extractOgImage(url: string): Promise<string | null> {
@@ -72,16 +72,31 @@ export async function POST(req: Request) {
       );
     }
 
+    const isDataImage =
+      imageUrl.startsWith("data:image/jpeg;base64,") ||
+      imageUrl.startsWith("data:image/png;base64,") ||
+      imageUrl.startsWith("data:image/webp;base64,");
+
+    if (isDataImage && imageUrl.length > 850_000) {
+      return NextResponse.json(
+        { error: "Uploaded photo is too large. Please try another photo." },
+        { status: 400 }
+      );
+    }
+
+    if (!isDataImage && !imageUrl.startsWith("https://")) {
+      imageUrl = "";
+    }
+
     if (!imageUrl && sourceUrl) {
       const fetched = await extractOgImage(sourceUrl);
       if (fetched) imageUrl = fetched;
     }
 
-    if (!imageUrl || !imageUrl.startsWith("https://")) {
+    if (!imageUrl) {
       imageUrl = PRESET_IMAGES[category] || PRESET_IMAGES.Kindness;
     }
 
-    // Ambil kata tengah untuk efek highlight otomatis
     const words = title.split(" ").filter((w) => w.length > 4);
     const highlightWord =
       words.length > 0 ? words[Math.floor(words.length / 2)].replace(/[.,!?]/g, "") : null;
@@ -95,6 +110,7 @@ export async function POST(req: Request) {
       }
     }
 
+    const supabase = getServerSupabase();
     const { data, error } = await supabase
       .from("stories")
       .insert({

@@ -27,24 +27,25 @@ const siteUrl =
   rawSiteUrl && !rawSiteUrl.includes("localhost")
     ? rawSiteUrl
     : "https://glimmer-feed.vercel.app";
+const cleanSiteUrl = siteUrl.replace(/\/+$/, "");
 
 const farcasterEmbed = JSON.stringify({
   version: "1",
-  imageUrl: `${siteUrl}/image.png`,
+  imageUrl: `${cleanSiteUrl}/image.png`,
   button: {
     title: "Open Glimmer",
     action: {
       type: "launch_frame",
       name: "Glimmer",
-      url: siteUrl,
-      splashImageUrl: `${siteUrl}/splash.png`,
+      url: cleanSiteUrl,
+      splashImageUrl: `${cleanSiteUrl}/splash.png`,
       splashBackgroundColor: "#020836"
     }
   }
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL(siteUrl),
+  metadataBase: new URL(cleanSiteUrl),
   title: "Glimmer — Only Good Things Happening in the World",
   description:
     "A TikTok-style vertical social feed celebrating verified kindness, scientific breakthroughs, nature recoveries, and everyday hope. Built for poidh bounty #1627.",
@@ -57,11 +58,11 @@ export const metadata: Metadata = {
     title: "Glimmer — Only Good Things Happening in the World",
     description:
       "Scroll through verified good news, real human kindness, and community ripples. Built for poidh bounty #1627.",
-    url: siteUrl,
+    url: cleanSiteUrl,
     type: "website",
     images: [
       {
-        url: `${siteUrl}/glimmer-og.png`,
+        url: `${cleanSiteUrl}/glimmer-og.png`,
         width: 1200,
         height: 630,
         alt: "Glimmer — Built for poidh bounty #1627"
@@ -72,7 +73,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "Glimmer — Only Good Things Happening in the World",
     description: "The doomscroll antidote. Built for poidh bounty #1627.",
-    images: [`${siteUrl}/glimmer-og.png`]
+    images: [`${cleanSiteUrl}/glimmer-og.png`]
   },
   other: {
     "fc:miniapp": farcasterEmbed,

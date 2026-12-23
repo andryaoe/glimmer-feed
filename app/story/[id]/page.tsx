@@ -11,6 +11,7 @@ const siteUrl =
   rawSiteUrl && !rawSiteUrl.includes("localhost")
     ? rawSiteUrl
     : "https://glimmer-feed.vercel.app";
+const cleanSiteUrl = siteUrl.replace(/\/+$/, "");
 
 export async function generateMetadata({
   params
@@ -28,7 +29,7 @@ export async function generateMetadata({
     return { title: "Story Not Found — Glimmer" };
   }
 
-  const ogUrl = `${siteUrl}/story/${params.id}/opengraph-image`;
+  const ogUrl = `${cleanSiteUrl}/story/${params.id}/opengraph-image`;
 
   return {
     title: `${data.title} — Glimmer`,
@@ -36,7 +37,7 @@ export async function generateMetadata({
     openGraph: {
       title: data.title,
       description: data.summary || "Shared on Glimmer • Built for poidh bounty #1627",
-      url: `${siteUrl}/story/${params.id}`,
+      url: `${cleanSiteUrl}/story/${params.id}`,
       type: "article",
       images: [{ url: ogUrl, width: 1200, height: 630 }]
     },
