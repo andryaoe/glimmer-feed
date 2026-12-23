@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabase-server";
 
+export const dynamic = "force-dynamic";
+
 const BAD_WORDS = [
   "murder", "kill", "hate", "scam", "crypto airdrop", "free money",
   "porn", "casino", "betting", "http://", "https://"
@@ -18,7 +20,10 @@ export async function GET(req: Request) {
       .eq("whisper_id", whisperId)
       .order("created_at", { ascending: true });
     if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-    return NextResponse.json({ replies: data || [] });
+    return NextResponse.json(
+      { replies: data || [] },
+      { headers: { "Cache-Control": "no-store" } }
+    );
   }
 
   const { data, error } = await supabase
@@ -28,7 +33,10 @@ export async function GET(req: Request) {
     .limit(25);
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ whispers: data || [] });
+  return NextResponse.json(
+    { whispers: data || [] },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(req: Request) {
@@ -36,7 +44,6 @@ export async function POST(req: Request) {
     const body = await req.json();
     const supabase = getServerSupabase();
 
-    // Mode kirim balasan ke Whisper
     if (body.type === "reply") {
       const whisperId = String(body.whisperId || "");
       const authorName = String(body.authorName || "Morning Guest").trim().slice(0, 40);
@@ -63,7 +70,6 @@ export async function POST(req: Request) {
       return NextResponse.json({ reply: data });
     }
 
-    // Mode kirim Whisper baru untuk scroller berikutnya
     const authorName = String(body.authorName || "Morning Guest").trim().slice(0, 40);
     const city = String(body.city || "Earth").trim().slice(0, 45) || "Earth";
     const message = String(body.message || "").trim();
@@ -99,7 +105,8 @@ export async function PATCH(req: Request) {
     if (!whisperId) return NextResponse.json({ error: "Missing whisperId" }, { status: 400 });
 
     const supabase = getServerSupabase();
-    await supabase.rpc("increment_whisper_warmth", { p_whisper_id: whisperId });
+    const { error } = await supabase.rpc("increment_whisper_warmth", { p_whisper_id: whisperId });
+    if (error) return NextResponse.json({ error: error.message }, { status: 400 });
     return NextResponse.json({ ok: true });
   } catch {
     return NextResponse.json({ error: "Failed" }, { status: 400 });

@@ -56,7 +56,6 @@ export default function FeedView({
     return stories.filter((s) => s.type === filterType);
   }, [stories, filterType]);
 
-  // Gabungkan slide berita + "Notes for the Next Scroller" setiap 4 slide!
   const feedEntries: FeedEntry[] = useMemo(() => {
     const out: FeedEntry[] = [];
     let wIdx = 0;
@@ -64,7 +63,7 @@ export default function FeedView({
       out.push({ kind: "story", key: `story-${story.id}`, data: story });
       if ((idx + 1) % 4 === 0 && whispers.length > 0) {
         const w = whispers[wIdx % whispers.length];
-        out.push({ kind: "whisper", key: `whisper-${w.id}-${idx}`, data: w });
+        out.push({ kind: "whisper", key: `whisper-${w.id}-${wIdx}`, data: w });
         wIdx++;
       }
     });
@@ -94,7 +93,7 @@ export default function FeedView({
     try {
       const [storyRes, whisperRes] = await Promise.all([
         fetch(`/api/live-sync?page=${targetPage}`, { method: "POST" }),
-        fetch("/api/whispers")
+        fetch("/api/whispers", { cache: "no-store" })
       ]);
 
       if (storyRes.ok) {
@@ -107,7 +106,10 @@ export default function FeedView({
               (s) => !existingIds.has(s.id) && (!s.source_url || !existingUrls.has(s.source_url))
             );
             if (brandNew.length === 0) return prev;
-            return appendMode ? [...prev, ...brandNew] : [...brandNew, ...prev];
+            // Jika user sudah scroll ke bawah, tambahkan di belakang agar layar tidak melompat
+            return appendMode || activeIndex > 0
+              ? [...prev, ...brandNew]
+              : [...brandNew, ...prev];
           });
         }
       }
@@ -115,7 +117,12 @@ export default function FeedView({
       if (whisperRes.ok) {
         const wJson = await whisperRes.json();
         if (Array.isArray(wJson.whispers) && wJson.whispers.length > 0) {
-          setWhispers(wJson.whispers);
+          setWhispers((prev) => {
+            const serverList = wJson.whispers as WhisperItem[];
+            const serverIds = new Set(serverList.map((w) => w.id));
+            const localOnly = prev.filter((w) => !serverIds.has(w.id));
+            return [...localOnly, ...serverList];
+          });
         }
       }
     } catch {
@@ -127,7 +134,7 @@ export default function FeedView({
   useEffect(() => {
     syncLiveStories(1, false);
     const timer = setInterval(() => {
-      syncLiveStories(1, false);
+      syncLiveStories(1, true);
     }, 120000);
     return () => clearInterval(timer);
   }, []);
@@ -189,7 +196,6 @@ export default function FeedView({
   return (
     <AppShell rejectedCount={rejectedCount} onStoryCreated={handleStoryCreated}>
       <div className="relative w-full h-full overflow-hidden">
-        {/* Header Mengambang */}
         <header className="absolute top-3 md:top-5 left-0 right-0 z-30 flex flex-col items-center gap-2 px-3 md:px-8 pointer-events-none">
           <div className="w-full flex items-center justify-between">
             <div className="hidden md:flex items-center pointer-events-auto">
@@ -287,7 +293,6 @@ export default function FeedView({
             </div>
           </div>
 
-          {/* Banner Puitis Chasing Sunrise */}
           {filterType === "sunrise" && (
             <div className="rounded-full bg-amber-300/20 border border-amber-300/35 backdrop-blur-md px-3.5 py-1 text-[11px] font-medium text-amber-100 pointer-events-auto">
               🌅 {sunriseBanner}
@@ -295,7 +300,6 @@ export default function FeedView({
           )}
         </header>
 
-        {/* PANGGUNG FULL PAGE */}
         <div
           ref={scrollRef}
           onScroll={handleScroll}
@@ -329,6 +333,20 @@ export default function FeedView({
                     <WhisperSlide
                       whisper={entry.data}
                       onWhisperCreated={(newW) => setWhispers((prev) => [newW, ...prev])}
+                      onWarmthAdded={(id) =>
+                        setWhispers((prev) =>
+                          prev.map((w) =>
+                            w.id === id ? { ...w, warmth_count: w.warmth_count + 1 } : w
+                          )
+                        )
+                      }
+                      onReplyAdded={(id) =>
+                        setWhispers((prev) =>
+                          prev.map((w) =>
+                            w.id === id ? { ...w, replies_count: w.replies_count + 1 } : w
+                          )
+                        )
+                      }
                     />
                   )}
                 </div>
@@ -361,7 +379,6 @@ export default function FeedView({
           )}
         </div>
 
-        {/* Tombol Navigasi Desktop */}
         <div className="hidden md:flex flex-col gap-2 absolute right-8 top-1/2 -translate-y-1/2 z-30">
           <button
             onClick={() => scrollToSlide(activeIndex - 1)}

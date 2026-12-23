@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { Sparkles, MessageCircle, PenLine, Send, X, MapPin } from "lucide-react";
 import type { WhisperItem, WhisperReply } from "@/types/story";
 import { getOrCreateAnonName } from "@/lib/anon-passport";
@@ -9,9 +9,16 @@ import { playLikeSfx, playSuccessSfx } from "@/lib/sound-fx";
 interface WhisperSlideProps {
   whisper: WhisperItem;
   onWhisperCreated: (w: WhisperItem) => void;
+  onWarmthAdded: (whisperId: string) => void;
+  onReplyAdded: (whisperId: string) => void;
 }
 
-export default function WhisperSlide({ whisper, onWhisperCreated }: WhisperSlideProps) {
+export default function WhisperSlide({
+  whisper,
+  onWhisperCreated,
+  onWarmthAdded,
+  onReplyAdded
+}: WhisperSlideProps) {
   const [warmth, setWarmth] = useState(whisper.warmth_count);
   const [warmSent, setWarmSent] = useState(false);
   const [repliesCount, setRepliesCount] = useState(whisper.replies_count);
@@ -27,9 +34,15 @@ export default function WhisperSlide({ whisper, onWhisperCreated }: WhisperSlide
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
+  useEffect(() => {
+    setWarmth(whisper.warmth_count);
+    setRepliesCount(whisper.replies_count);
+  }, [whisper.id, whisper.warmth_count, whisper.replies_count]);
+
   async function handleSendWarmth() {
     setWarmSent(true);
     setWarmth((w) => w + 1);
+    onWarmthAdded(whisper.id);
     playLikeSfx();
     setTimeout(() => setWarmSent(false), 1000);
 
@@ -43,12 +56,15 @@ export default function WhisperSlide({ whisper, onWhisperCreated }: WhisperSlide
   async function openReplies() {
     setShowReplies(true);
     setLoadingReplies(true);
+    setError("");
     try {
-      const res = await fetch(`/api/whispers?whisperId=${encodeURIComponent(whisper.id)}`);
+      const res = await fetch(`/api/whispers?whisperId=${encodeURIComponent(whisper.id)}`, {
+        cache: "no-store"
+      });
       const json = await res.json();
       setReplies(json.replies || []);
     } catch {
-      // Abaikan
+      setError("Could not load replies");
     }
     setLoadingReplies(false);
   }
@@ -74,6 +90,7 @@ export default function WhisperSlide({ whisper, onWhisperCreated }: WhisperSlide
       else if (json.reply) {
         setReplies((prev) => [...prev, json.reply]);
         setRepliesCount((c) => c + 1);
+        onReplyAdded(whisper.id);
         setReplyText("");
         playSuccessSfx();
       }
@@ -115,7 +132,6 @@ export default function WhisperSlide({ whisper, onWhisperCreated }: WhisperSlide
 
   return (
     <article className="relative w-full h-full overflow-hidden bg-gradient-to-br from-[#020836] via-[#091559] to-[#1a1033] flex items-center justify-center p-6 md:p-12 select-none">
-      {/* Cahaya kunang-kunang halus */}
       <div className="absolute top-1/4 left-1/4 w-64 h-64 rounded-full bg-amber-300/10 blur-3xl animate-pulse pointer-events-none" />
       <div className="absolute bottom-1/4 right-1/4 w-72 h-72 rounded-full bg-sky-400/10 blur-3xl animate-pulse pointer-events-none" />
 
@@ -143,7 +159,6 @@ export default function WhisperSlide({ whisper, onWhisperCreated }: WhisperSlide
           — Shared by {whisper.author_name}
         </p>
 
-        {/* Tombol Interaksi Langsung Antar User */}
         <div className="flex flex-wrap items-center justify-center md:justify-start gap-2.5 pt-2">
           <button
             type="button"
@@ -177,7 +192,6 @@ export default function WhisperSlide({ whisper, onWhisperCreated }: WhisperSlide
         </div>
       </div>
 
-      {/* Modal Tulis Balasan */}
       {showReplies && (
         <div className="fixed inset-0 z-[100] flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm">
           <div className="w-full md:max-w-md h-[76dvh] md:h-[540px] bg-neutral-900 border-t md:border border-white/15 rounded-t-3xl md:rounded-3xl flex flex-col overflow-hidden shadow-2xl">
@@ -241,7 +255,6 @@ export default function WhisperSlide({ whisper, onWhisperCreated }: WhisperSlide
         </div>
       )}
 
-      {/* Modal Tulis Note Baru untuk Scroller Berikutnya */}
       {showWrite && (
         <div className="fixed inset-0 z-[100] flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm">
           <div className="w-full md:max-w-md bg-neutral-900 border-t md:border border-amber-300/30 rounded-t-3xl md:rounded-3xl p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-4 shadow-2xl text-left">
