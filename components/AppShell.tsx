@@ -45,7 +45,7 @@ export default function AppShell({
           {/* Logo */}
           <Link href="/" className="flex items-center gap-3 px-2">
             <div className="w-9 h-9 rounded-xl overflow-hidden shadow-lg shadow-amber-500/20 shrink-0">
-              <img src="/icon.png" alt="Glimmer" className="w-9 h-9 rounded-xl object-cover" />
+              <img src="/glimmer-logo.png" alt="Glimmer" className="w-9 h-9 rounded-xl object-cover" />
             </div>
             <div>
               <span className="text-lg font-extrabold tracking-tight block leading-tight">

@@ -50,9 +50,9 @@ export const metadata: Metadata = {
   description:
     "A vertical swipe social feed celebrating verified kindness, scientific breakthroughs, nature recoveries, and everyday hope. Built for poidh bounty #1627.",
   icons: {
-    icon: "/icon.png",
-    shortcut: "/icon.png",
-    apple: "/icon.png"
+    icon: "/glimmer-logo.png",
+    shortcut: "/glimmer-logo.png",
+    apple: "/glimmer-logo.png"
   },
   openGraph: {
     title: "Glimmer — Only Good Things Happening in the World",

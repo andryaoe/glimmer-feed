@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getServerSupabase } from "@/lib/supabase-server";
 
-export const runtime = "edge";
+export const runtime = "nodejs";
 
 async function fetchFastSafeDataUri(imgUrl?: string): Promise<string | null> {
   if (!imgUrl) return null;
@@ -15,37 +15,27 @@ async function fetchFastSafeDataUri(imgUrl?: string): Promise<string | null> {
 
   try {
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 1400);
+    const timer = setTimeout(() => controller.abort(), 1600);
     const res = await fetch(imgUrl, { signal: controller.signal });
     clearTimeout(timer);
     if (!res.ok) return null;
 
     const cl = Number(res.headers.get("content-length") || "0");
-    if (cl > 900_000) return null;
+    if (cl > 1_500_000) return null;
 
-    const buf = await res.arrayBuffer();
-    if (buf.byteLength > 900_000) return null;
-    const bytes = new Uint8Array(buf);
+    const buf = Buffer.from(await res.arrayBuffer());
+    if (buf.byteLength > 1_500_000) return null;
 
     let mime = "";
-    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) {
+    if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) {
       mime = "image/jpeg";
-    } else if (
-      bytes[0] === 0x89 &&
-      bytes[1] === 0x50 &&
-      bytes[2] === 0x4e &&
-      bytes[3] === 0x47
-    ) {
+    } else if (buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) {
       mime = "image/png";
     } else {
       return null;
     }
 
-    let binary = "";
-    for (let i = 0; i < bytes.length; i++) {
-      binary += String.fromCharCode(bytes[i]);
-    }
-    return `data:${mime};base64,${btoa(binary)}`;
+    return `data:${mime};base64,${buf.toString("base64")}`;
   } catch {
     return null;
   }
