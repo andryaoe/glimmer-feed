@@ -15,7 +15,7 @@ export default async function ExplorePage() {
       .select("*")
       .eq("is_hidden", false)
       .order("created_at", { ascending: false })
-      .limit(100),
+      .limit(300),
     supabase.from("rejected_logs").select("*", { count: "exact", head: true })
   ]);
 

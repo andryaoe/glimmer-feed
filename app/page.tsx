@@ -14,7 +14,7 @@ export default async function HomePage() {
       .select("*")
       .eq("is_hidden", false)
       .order("created_at", { ascending: false })
-      .limit(80),
+      .limit(300),
     supabase
       .from("whispers")
       .select("*")

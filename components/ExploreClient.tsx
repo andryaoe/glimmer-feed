@@ -29,7 +29,7 @@ export default function ExploreClient({
       if (res.ok) {
         const json = await res.json();
         if (Array.isArray(json.stories) && json.stories.length > 0) {
-          setStories(json.stories);
+          setStories((prev) => { const map = new Map<string, Story>(); [...json.stories, ...prev].forEach((s) => map.set(s.id, s)); return Array.from(map.values()); });
         }
       }
     } catch {

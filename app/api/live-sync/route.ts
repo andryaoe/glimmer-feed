@@ -302,7 +302,7 @@ export async function POST(req: Request) {
     .select("*")
     .eq("is_hidden", false)
     .order("created_at", { ascending: false })
-    .limit(120);
+    .limit(300);
 
   return NextResponse.json({
     synced: candidates.length,

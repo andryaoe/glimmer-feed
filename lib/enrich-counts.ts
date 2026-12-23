@@ -7,10 +7,9 @@ export async function attachRealCounts(
 ): Promise<Story[]> {
   if (!stories || stories.length === 0) return [];
 
-  const ids = stories.map((s) => s.id);
   const [{ data: commentRows }, { data: rippleRows }] = await Promise.all([
-    supabase.from("comments").select("story_id").in("story_id", ids),
-    supabase.from("ripples").select("story_id").in("story_id", ids)
+    supabase.from("comments").select("story_id").limit(1000),
+    supabase.from("ripples").select("story_id").limit(1000)
   ]);
 
   const commentMap: Record<string, number> = {};
