@@ -33,22 +33,24 @@ export default function AmbientAudio({ compact = false }: { compact?: boolean })
   if (compact) {
     return (
       <button
+        type="button"
         onClick={toggleAudio}
         title={playing ? "Mute sound" : "Play calm ambient & SFX"}
-        className={`flex items-center gap-1.5 rounded-full px-2.5 py-1.5 text-xs font-medium backdrop-blur-md transition ${
+        aria-label={playing ? "Mute sound" : "Play calm ambient & SFX"}
+        className={`w-8 h-8 rounded-full flex items-center justify-center backdrop-blur-md transition ${
           playing
-            ? "bg-amber-300/90 text-neutral-950"
-            : "bg-black/45 text-white/90 border border-white/15 hover:bg-black/65"
+            ? "bg-amber-300 text-neutral-950 shadow-md shadow-amber-400/20"
+            : "bg-black/50 text-white/90 border border-white/15 hover:bg-black/70"
         }`}
       >
-        {playing ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
-        <span className="hidden sm:inline">{playing ? "Sound On" : "Sound"}</span>
+        {playing ? <Volume2 className="w-4 h-4" /> : <VolumeX className="w-4 h-4" />}
       </button>
     );
   }
 
   return (
     <button
+      type="button"
       onClick={toggleAudio}
       className={`w-full flex items-center justify-center lg:justify-start gap-3 rounded-xl px-3 py-2.5 text-sm font-medium transition ${
         playing

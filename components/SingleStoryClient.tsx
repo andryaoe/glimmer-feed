@@ -33,7 +33,7 @@ export default function SingleStoryClient({ initialStory }: { initialStory: Stor
         </Link>
 
         {/* Panggung 9:16 */}
-        <div className="relative w-full h-full md:w-[410px] md:h-[min(90dvh,780px)] md:rounded-3xl md:overflow-hidden md:border md:border-white/15 md:shadow-2xl z-10">
+        <div className="relative w-full h-full md:w-[460px] lg:w-[500px] md:h-[calc(100dvh-2.5rem)] md:rounded-3xl md:overflow-hidden md:border md:border-white/15 md:shadow-2xl z-10">
           <StorySlide
             story={story}
             isActive={true}

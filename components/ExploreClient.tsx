@@ -58,7 +58,7 @@ export default function ExploreClient({
       onStoryCreated={(newStory) => setStories((prev) => [newStory, ...prev])}
     >
       <div className="h-full overflow-y-auto px-4 sm:px-8 py-6">
-        <div className="max-w-5xl mx-auto space-y-4">
+        <div className="max-w-7xl mx-auto space-y-4">
           <div className="flex items-center justify-between gap-3">
             <h1 className="font-serif text-3xl sm:text-4xl">Explore Good Around the World</h1>
             <button

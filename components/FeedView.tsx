@@ -1,7 +1,18 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronUp, ChevronDown, Sun, RefreshCw, Shuffle } from "lucide-react";
+import {
+  ChevronUp,
+  ChevronDown,
+  Sun,
+  RefreshCw,
+  Shuffle,
+  ExternalLink,
+  MessageCircle,
+  Sparkles,
+  Heart,
+  MapPin
+} from "lucide-react";
 import type { Story } from "@/types/story";
 import AppShell from "./AppShell";
 import StorySlide from "./StorySlide";
@@ -41,17 +52,14 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
 
   const activeStory = visibleStories[activeIndex] || visibleStories[0];
 
-  // Prioritaskan cerita yang belum pernah dibaca saat mount pertama
   useEffect(() => {
     setStories((prev) => prioritizeUnseen(prev));
   }, []);
 
-  // Catat slide aktif sebagai sudah dilihat
   useEffect(() => {
     if (activeStory?.id) {
       markStorySeen(activeStory.id);
     }
-    // Jika hampir sampai akhir feed, muat halaman berita berikutnya secara online!
     if (visibleStories.length > 5 && activeIndex >= visibleStories.length - 3 && !syncing) {
       const nextPage = pageNum >= 5 ? 1 : pageNum + 1;
       setPageNum(nextPage);
@@ -84,7 +92,6 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
     setSyncing(false);
   }
 
-  // Sync otomatis saat dibuka + tiap 2 menit
   useEffect(() => {
     syncLiveStories(1, false);
     const timer = setInterval(() => {
@@ -149,7 +156,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
 
   return (
     <AppShell rejectedCount={rejectedCount} onStoryCreated={handleStoryCreated}>
-      <div className="relative w-full h-full flex items-center justify-center overflow-hidden">
+      <div className="relative w-full h-full flex items-center justify-center md:gap-5 px-0 md:px-6 overflow-hidden">
         {activeStory && (
           <div
             className="hidden md:block absolute inset-0 bg-cover bg-center blur-3xl opacity-30 scale-110 transition-all duration-700 pointer-events-none"
@@ -157,15 +164,15 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
           />
         )}
 
-        {/* Header Mengambang */}
+        {/* Header Mengambang (Ringkas & Bersih di Mobile) */}
         <header className="absolute top-3 left-0 right-0 z-30 flex items-center justify-between px-3 sm:px-6 pointer-events-none">
-          <div className="flex items-center gap-1.5 pointer-events-auto">
+          <div className="hidden sm:flex items-center pointer-events-auto">
             <span className="md:hidden text-sm font-extrabold tracking-tight drop-shadow">
               Glimmer
             </span>
           </div>
 
-          <div className="flex items-center gap-1 rounded-full bg-black/50 backdrop-blur-md border border-white/15 p-1 pointer-events-auto">
+          <div className="flex items-center gap-0.5 rounded-full bg-black/55 backdrop-blur-md border border-white/15 p-1 pointer-events-auto">
             {(["all", "verified", "community"] as const).map((tab) => (
               <button
                 key={tab}
@@ -174,7 +181,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
                   setActiveIndex(0);
                   if (scrollRef.current) scrollRef.current.scrollTop = 0;
                 }}
-                className={`px-2.5 sm:px-3 py-1 rounded-full text-xs font-semibold capitalize transition ${
+                className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold capitalize transition ${
                   filterType === tab
                     ? "bg-white text-neutral-950"
                     : "text-neutral-300 hover:text-white"
@@ -185,31 +192,34 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
             ))}
           </div>
 
+          {/* 3 Tombol Ikon Rapi: Shuffle, Sync (tanpa teks), Sound */}
           <div className="flex items-center gap-1.5 pointer-events-auto">
             <button
+              type="button"
               onClick={shuffleFeed}
               title="Shuffle stories"
-              className="flex items-center gap-1 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md px-2.5 py-1.5 text-xs font-medium text-amber-200 transition"
+              aria-label="Shuffle stories"
+              className="w-8 h-8 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md flex items-center justify-center text-amber-200 transition"
             >
-              <Shuffle className="w-3.5 h-3.5" />
+              <Shuffle className="w-4 h-4" />
             </button>
 
             <button
+              type="button"
               onClick={() => {
                 const next = pageNum >= 5 ? 1 : pageNum + 1;
                 setPageNum(next);
                 syncLiveStories(next, false);
               }}
               disabled={syncing}
-              title="Real-time online sync"
-              className="flex items-center gap-1.5 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition disabled:opacity-70"
+              title={syncing ? "Syncing live stories..." : "Sync live stories"}
+              aria-label="Sync live stories"
+              className="relative w-8 h-8 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md flex items-center justify-center text-emerald-300 transition disabled:opacity-70"
             >
-              {syncing ? (
-                <RefreshCw className="w-3 h-3 animate-spin" />
-              ) : (
-                <span className="w-2 h-2 rounded-full bg-emerald-400 animate-pulse" />
+              <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
+              {!syncing && (
+                <span className="absolute top-1 right-1 w-1.5 h-1.5 rounded-full bg-emerald-400" />
               )}
-              <span className="text-[11px]">{syncing ? "Syncing" : "Live"}</span>
             </button>
 
             <div className="md:hidden">
@@ -218,8 +228,8 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
           </div>
         </header>
 
-        {/* PANGGUNG FEED */}
-        <div className="relative w-full h-full md:w-[410px] md:h-[min(90dvh,780px)] md:rounded-3xl md:overflow-hidden md:border md:border-white/15 md:shadow-2xl z-10">
+        {/* PANGGUNG FEED UTAMA (Full-screen di Mobile, Lebih Besar & Tinggi di Desktop) */}
+        <div className="relative w-full h-full md:w-[460px] lg:w-[500px] md:h-[calc(100dvh-2.5rem)] md:rounded-3xl md:overflow-hidden md:border md:border-white/15 md:shadow-2xl z-10 shrink-0">
           <div
             ref={scrollRef}
             onScroll={handleScroll}
@@ -232,7 +242,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
                   {syncing ? "Fetching fresh good stories..." : "No stories in this filter yet"}
                 </h3>
                 <p className="text-sm text-neutral-400 mt-1">
-                  Switch back to For You or tap Live to discover fresh stories!
+                  Switch back to For You or tap the sync button to discover fresh stories!
                 </p>
               </div>
             ) : (
@@ -280,7 +290,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
         </div>
 
         {/* Tombol Navigasi Desktop */}
-        <div className="hidden md:flex flex-col gap-2 ml-5 z-20">
+        <div className="hidden md:flex flex-col gap-2 z-20 shrink-0">
           <button
             onClick={() => scrollToSlide(activeIndex - 1)}
             disabled={activeIndex === 0}
@@ -298,6 +308,77 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
             <ChevronDown className="w-5 h-5" />
           </button>
         </div>
+
+        {/* Panel Pendamping Desktop Lebar (xl: >=1280px) agar Layar Terasa Penuh & Kaya Info */}
+        {activeStory && (
+          <aside className="hidden xl:flex flex-col justify-between w-[350px] h-[calc(100dvh-2.5rem)] rounded-3xl bg-neutral-900/70 backdrop-blur-xl border border-white/10 p-6 z-10 shrink-0">
+            <div className="space-y-4 overflow-y-auto no-scrollbar">
+              <div className="flex items-center justify-between text-xs">
+                <span className="inline-flex items-center gap-1 text-amber-300 font-semibold">
+                  <MapPin className="w-3.5 h-3.5" /> {activeStory.country} • {activeStory.category}
+                </span>
+                <span className="font-mono text-[11px] text-neutral-400">
+                  {activeIndex + 1} / {visibleStories.length}
+                </span>
+              </div>
+
+              <h2 className="font-serif text-2xl leading-snug text-white">
+                {activeStory.title}
+              </h2>
+
+              {activeStory.summary && (
+                <p className="text-sm text-neutral-300 leading-relaxed">
+                  {activeStory.summary}
+                </p>
+              )}
+
+              <div className="flex items-center gap-4 pt-2 text-xs text-neutral-400 border-t border-white/10">
+                <span className="inline-flex items-center gap-1.5">
+                  <Heart className="w-3.5 h-3.5 text-rose-400" /> {activeStory.likes_count} Applause
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <MessageCircle className="w-3.5 h-3.5 text-sky-300" /> {activeStory.comments_count} Notes
+                </span>
+                <span className="inline-flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-amber-300" /> {activeStory.ripples_count} Ripples
+                </span>
+              </div>
+            </div>
+
+            <div className="space-y-2.5 pt-4 border-t border-white/10">
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  onClick={() => setCommentStory(activeStory)}
+                  className="flex items-center justify-center gap-1.5 rounded-xl bg-white/10 hover:bg-white/15 border border-white/10 py-2.5 text-xs font-semibold transition"
+                >
+                  <MessageCircle className="w-4 h-4" /> Notes ({activeStory.comments_count})
+                </button>
+                <button
+                  onClick={() => setRippleStory(activeStory)}
+                  className="flex items-center justify-center gap-1.5 rounded-xl bg-amber-300/20 hover:bg-amber-300/30 border border-amber-300/35 text-amber-200 py-2.5 text-xs font-semibold transition"
+                >
+                  <Sparkles className="w-4 h-4" /> Pass It On
+                </button>
+              </div>
+
+              {activeStory.source_url && (
+                <a
+                  href={activeStory.source_url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="w-full flex items-center justify-center gap-2 rounded-xl bg-white text-neutral-950 font-bold py-2.5 text-xs hover:bg-neutral-200 transition"
+                >
+                  <span>Read Original: {activeStory.source_name}</span>
+                  <ExternalLink className="w-3.5 h-3.5" />
+                </a>
+              )}
+
+              <p className="text-[11px] text-center text-neutral-500 pt-1">
+                Tip: Use ↑ / ↓ arrow keys to scroll stories
+              </p>
+            </div>
+          </aside>
+        )}
       </div>
 
       {commentStory && (
