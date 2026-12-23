@@ -27,11 +27,12 @@ function isCleanPositive(title: string, summary: string) {
   const t = `${title} ${summary}`.toLowerCase();
   const bad = [
     /\bhoroscope\b/, /\bgift guide\b/, /\bsponsored\b/, /\bpodcast\b/,
-    /you won['’]t believe/, /doctors hate/, /will shock you/,
+    /quote of the day/, /you won['’]t believe/, /doctors hate/, /will shock you/,
     /\b(kid|boy|girl|child|student|teacher|veteran|elderly)\b.*\b(lunch debt|medical bill|gofundme|fundrais|lemonade stand|donates? sick days)\b/,
     /\bmurder(ed|s)?\b/, /\bmassacre\b/, /\bterrorist\b/, /\bscandal\b/, /\bcrash\b/, /\bfailure\b/, /\bdelay(ed)?\b/
   ];
-  return !bad.some((re) => re.test(t)) && title.length >= 12 && title.length <= 200;
+  const looksLikeQuote = /\s[–—-]\s*[A-Z][a-z]+\s+[A-Z][a-z]+$/.test(title.trim());
+  return !bad.some((re) => re.test(t)) && !looksLikeQuote && title.length >= 12 && title.length <= 200;
 }
 
 const COUNTRIES = [
@@ -72,7 +73,7 @@ const SCIENCE_PHOTOS = [
 export async function POST(req: Request) {
   const { searchParams } = new URL(req.url);
   const page = Math.max(1, Math.min(5, Number(searchParams.get("page") || "1")));
-  const candidates: Story[] = [];
+  const candidates: Array<Record<string, unknown>> = [];
   const styles = ["highlight", "editorial", "postcard", "stat"] as const;
 
   const wpSources = [
@@ -82,7 +83,6 @@ export async function POST(req: Request) {
     { name: "Positive News", url: `https://www.positive.news/wp-json/wp/v2/posts?per_page=8&page=${page}&_embed`, cat: "Kindness" }
   ];
 
-  // 1. WordPress Newsrooms (bisa tarik page 1..5 agar makin banyak variasi)
   await Promise.all(
     wpSources.map(async (src) => {
       try {
@@ -108,7 +108,6 @@ export async function POST(req: Request) {
             words.length > 0 ? words[Math.floor(words.length / 2)].replace(/[.,!?]/g, "") : null;
 
           candidates.push({
-            id: `live-wp-${post.id}-${src.name.slice(0, 3)}`,
             type: "verified",
             title,
             summary,
@@ -119,11 +118,6 @@ export async function POST(req: Request) {
             country: detectCountry(`${title} ${summary}`),
             template_style: styles[candidates.length % styles.length],
             highlight_word: highlightWord,
-            author_name: null,
-            likes_count: 0,
-            comments_count: 0,
-            ripples_count: 0,
-            flag_count: 0,
             created_at: post.date_gmt ? new Date(post.date_gmt + "Z").toISOString() : new Date().toISOString()
           });
         }
@@ -133,7 +127,6 @@ export async function POST(req: Request) {
     })
   );
 
-  // 2. ScienceDaily Breakthroughs RSS (update puluhan kali setiap hari)
   try {
     const res = await fetch("https://www.sciencedaily.com/rss/top/science.xml", {
       signal: AbortSignal.timeout(7000)
@@ -147,7 +140,6 @@ export async function POST(req: Request) {
         const summary = stripHtml(getXmlTag(item, "description").replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")).slice(0, 210);
         if (!title || !link || !isCleanPositive(title, summary)) return;
         candidates.push({
-          id: `live-sd-${i}-${Date.now()}`,
           type: "verified",
           title,
           summary,
@@ -158,11 +150,6 @@ export async function POST(req: Request) {
           country: detectCountry(`${title} ${summary}`),
           template_style: "editorial",
           highlight_word: "Breakthrough",
-          author_name: null,
-          likes_count: 0,
-          comments_count: 0,
-          ripples_count: 0,
-          flag_count: 0,
           created_at: new Date().toISOString()
         });
       });
@@ -171,7 +158,6 @@ export async function POST(req: Request) {
     // Abaikan
   }
 
-  // 3. Spaceflight News API (update tiap jam, foto HD asli)
   try {
     const offset = (page - 1) * 6;
     const res = await fetch(`https://api.spaceflightnewsapi.net/v4/articles/?limit=6&offset=${offset}`, {
@@ -182,7 +168,6 @@ export async function POST(req: Request) {
       for (const art of json.results || []) {
         if (!art.title || !art.image_url || !isCleanPositive(art.title, art.summary || "")) continue;
         candidates.push({
-          id: `live-sf-${art.id}`,
           type: "verified",
           title: art.title,
           summary: (art.summary || "").slice(0, 210),
@@ -193,11 +178,6 @@ export async function POST(req: Request) {
           country: detectCountry(`${art.title} ${art.summary || ""}`),
           template_style: "stat",
           highlight_word: "Space & Science",
-          author_name: null,
-          likes_count: 0,
-          comments_count: 0,
-          ripples_count: 0,
-          flag_count: 0,
           created_at: art.published_at || new Date().toISOString()
         });
       }
@@ -206,7 +186,6 @@ export async function POST(req: Request) {
     // Abaikan
   }
 
-  // 4. NASA Image Library (ribuan foto Bumi & luar angkasa terbaru)
   try {
     const nasaQueries = ["earth%20aurora", "nebula%20webb", "coral%20reef%20space"];
     const q = nasaQueries[(page - 1) % nasaQueries.length];
@@ -221,7 +200,6 @@ export async function POST(req: Request) {
         const img = item.links?.[0]?.href;
         if (!meta?.title || !img || !meta?.nasa_id) continue;
         candidates.push({
-          id: `live-nasa-${meta.nasa_id}`,
           type: "verified",
           title: meta.title,
           summary: stripHtml(meta.description || "").slice(0, 210),
@@ -232,11 +210,6 @@ export async function POST(req: Request) {
           country: "Global",
           template_style: "highlight",
           highlight_word: "NASA",
-          author_name: null,
-          likes_count: 0,
-          comments_count: 0,
-          ripples_count: 0,
-          flag_count: 0,
           created_at: meta.date_created || new Date().toISOString()
         });
       }
@@ -245,7 +218,6 @@ export async function POST(req: Request) {
     // Abaikan
   }
 
-  // 5. Wikipedia Live WikiThanks (berubah setiap detik!)
   try {
     const res = await fetch(
       "https://en.wikipedia.org/w/api.php?action=query&list=logevents&letype=thanks&lelimit=4&format=json",
@@ -258,7 +230,6 @@ export async function POST(req: Request) {
           const recipient = (ev.title || "").replace(/^User:/, "");
           if (!ev.user || !recipient) return;
           candidates.push({
-            id: `live-wiki-${ev.logid}`,
             type: "verified",
             title: `Volunteer ${ev.user} just thanked ${recipient} for helping keep free knowledge alive`,
             summary: "Real-time public gratitude recorded on Wikipedia's open WikiThanks log.",
@@ -269,11 +240,6 @@ export async function POST(req: Request) {
             country: "Global",
             template_style: "postcard",
             highlight_word: "thanked",
-            author_name: null,
-            likes_count: 0,
-            comments_count: 0,
-            ripples_count: 0,
-            flag_count: 0,
             created_at: ev.timestamp || new Date().toISOString()
           });
         }
@@ -283,7 +249,6 @@ export async function POST(req: Request) {
     // Abaikan
   }
 
-  // 6. iNaturalist Global Wildlife (berubah setiap menit dengan beragam taksa)
   try {
     const taxaList = ["Aves", "Mammalia", "Plantae", "Insecta"];
     const taxon = taxaList[(page + new Date().getMinutes()) % taxaList.length];
@@ -300,7 +265,6 @@ export async function POST(req: Request) {
         if (!name || !img) continue;
 
         candidates.push({
-          id: `live-inat-${obs.id}`,
           type: "verified",
           title: `Citizen scientist spots ${name} thriving in ${place.split(",").slice(-1)[0].trim()}`,
           summary: `Verified wildlife observation logged live by ${obs.user?.login || "a volunteer"} on iNaturalist.`,
@@ -311,11 +275,6 @@ export async function POST(req: Request) {
           country: detectCountry(place),
           template_style: "postcard",
           highlight_word: name,
-          author_name: null,
-          likes_count: 0,
-          comments_count: 0,
-          ripples_count: 0,
-          flag_count: 0,
           created_at: obs.created_at || new Date().toISOString()
         });
       }
@@ -324,7 +283,6 @@ export async function POST(req: Request) {
     // Abaikan
   }
 
-  // Simpan kandidat ke Supabase jika Secret Key tersedia
   const supabase = getServerSupabase();
   const hasSecret = Boolean(
     process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
@@ -332,14 +290,12 @@ export async function POST(req: Request) {
 
   if (hasSecret && candidates.length > 0) {
     for (const item of candidates) {
-      const { id: _tempId, ...dbRow } = item;
       await supabase
         .from("stories")
-        .upsert(dbRow, { onConflict: "source_url", ignoreDuplicates: true });
+        .upsert(item, { onConflict: "source_url", ignoreDuplicates: true });
     }
   }
 
-  // Ambil daftar DB terbaru (termasuk ID UUID asli dari DB) + gabung kandidat live yang belum ada di DB
   const { data: freshDbStories } = await supabase
     .from("stories")
     .select("*")
@@ -347,12 +303,8 @@ export async function POST(req: Request) {
     .order("created_at", { ascending: false })
     .limit(120);
 
-  const dbList = (freshDbStories as Story[]) || [];
-  const existingUrls = new Set(dbList.map((s) => s.source_url).filter(Boolean));
-  const extraLive = candidates.filter((c) => c.source_url && !existingUrls.has(c.source_url));
-
   return NextResponse.json({
     synced: candidates.length,
-    stories: interleaveStories([...extraLive, ...dbList])
+    stories: interleaveStories((freshDbStories as Story[]) || [])
   });
 }
