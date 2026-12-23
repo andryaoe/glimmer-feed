@@ -20,7 +20,10 @@ export async function GET(req: Request) {
   if (error) {
     return NextResponse.json({ error: error.message }, { status: 500 });
   }
-  return NextResponse.json({ comments: data || [] });
+  return NextResponse.json(
+    { comments: data || [] },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(req: Request) {
@@ -53,7 +56,20 @@ export async function POST(req: Request) {
     if (error) {
       return NextResponse.json({ error: error.message }, { status: 400 });
     }
-    return NextResponse.json({ comment: data });
+
+    const { count } = await supabase
+      .from("comments")
+      .select("*", { count: "exact", head: true })
+      .eq("story_id", storyId);
+
+    if (typeof count === "number") {
+      await supabase
+        .from("stories")
+        .update({ comments_count: count })
+        .eq("id", storyId);
+    }
+
+    return NextResponse.json({ comment: data, totalCount: count ?? undefined });
   } catch {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabase-server";
 import { interleaveStories } from "@/lib/mix-stories";
+import { attachRealCounts } from "@/lib/enrich-counts";
 import type { Story } from "@/types/story";
 
 function stripHtml(str = "") {

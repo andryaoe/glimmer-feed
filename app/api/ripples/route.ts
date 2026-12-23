@@ -16,7 +16,10 @@ export async function GET(req: Request) {
     .order("created_at", { ascending: false });
 
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
-  return NextResponse.json({ ripples: data || [] });
+  return NextResponse.json(
+    { ripples: data || [] },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }
 
 export async function POST(req: Request) {
@@ -45,7 +48,20 @@ export async function POST(req: Request) {
       .single();
 
     if (error) return NextResponse.json({ error: error.message }, { status: 400 });
-    return NextResponse.json({ ripple: data });
+
+    const { count } = await supabase
+      .from("ripples")
+      .select("*", { count: "exact", head: true })
+      .eq("story_id", storyId);
+
+    if (typeof count === "number") {
+      await supabase
+        .from("stories")
+        .update({ ripples_count: count })
+        .eq("id", storyId);
+    }
+
+    return NextResponse.json({ ripple: data, totalCount: count ?? undefined });
   } catch {
     return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   }

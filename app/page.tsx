@@ -1,5 +1,6 @@
 import { getServerSupabase } from "@/lib/supabase-server";
 import { interleaveStories } from "@/lib/mix-stories";
+import { attachRealCounts } from "@/lib/enrich-counts";
 import FeedView from "@/components/FeedView";
 import type { Story, WhisperItem } from "@/types/story";
 
@@ -22,7 +23,8 @@ export default async function HomePage() {
     supabase.from("rejected_logs").select("*", { count: "exact", head: true })
   ]);
 
-  const mixedStories = interleaveStories((stories as Story[]) || []);
+  const enriched = await attachRealCounts(supabase, (stories as Story[]) || []);
+  const mixedStories = interleaveStories(enriched);
 
   return (
     <FeedView

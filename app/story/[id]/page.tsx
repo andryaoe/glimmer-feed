@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getServerSupabase } from "@/lib/supabase-server";
+import { attachRealCounts } from "@/lib/enrich-counts";
 import SingleStoryClient from "@/components/SingleStoryClient";
 import type { Story } from "@/types/story";
 
@@ -84,5 +85,7 @@ export default async function StoryPage({ params }: { params: { id: string } }) 
     notFound();
   }
 
-  return <SingleStoryClient initialStory={data as Story} />;
+  
+  const [enriched] = await attachRealCounts(supabase, [data as Story]);
+  return <SingleStoryClient initialStory={enriched} />; 
 }
