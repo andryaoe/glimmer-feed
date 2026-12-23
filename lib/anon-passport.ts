@@ -57,3 +57,26 @@ export function toggleStoredId(keyType: "liked" | "saved", id: string): boolean 
   localStorage.setItem(key, JSON.stringify(Array.from(current)));
   return added;
 }
+
+const SEEN_KEY = "glimmer_seen_ids";
+
+export function getSeenIds(): string[] {
+  if (typeof window === "undefined") return [];
+  try {
+    const raw = localStorage.getItem(SEEN_KEY);
+    return raw ? JSON.parse(raw) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function markStorySeen(id: string) {
+  if (typeof window === "undefined" || !id) return;
+  try {
+    const current = getSeenIds().filter((x) => x !== id);
+    current.unshift(id);
+    localStorage.setItem(SEEN_KEY, JSON.stringify(current.slice(0, 300)));
+  } catch {
+    // Abaikan jika storage penuh
+  }
+}

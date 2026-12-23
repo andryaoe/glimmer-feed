@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ChevronUp, ChevronDown, Sun, RefreshCw } from "lucide-react";
+import { ChevronUp, ChevronDown, Sun, RefreshCw, Shuffle } from "lucide-react";
 import type { Story } from "@/types/story";
 import AppShell from "./AppShell";
 import StorySlide from "./StorySlide";
@@ -9,10 +9,18 @@ import AmbientAudio from "./AmbientAudio";
 import CommentDrawer from "./CommentDrawer";
 import RippleDrawer from "./RippleDrawer";
 import { playSwipeSfx } from "@/lib/sound-fx";
+import { getSeenIds, markStorySeen } from "@/lib/anon-passport";
 
 interface FeedViewProps {
   initialStories: Story[];
   rejectedCount: number;
+}
+
+function prioritizeUnseen(list: Story[]): Story[] {
+  const seen = new Set(getSeenIds());
+  const unseen = list.filter((s) => !seen.has(s.id));
+  const alreadySeen = list.filter((s) => seen.has(s.id));
+  return [...unseen, ...alreadySeen];
 }
 
 export default function FeedView({ initialStories, rejectedCount }: FeedViewProps) {
@@ -20,6 +28,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
   const [filterType, setFilterType] = useState<"all" | "verified" | "community">("all");
   const [activeIndex, setActiveIndex] = useState(0);
   const [syncing, setSyncing] = useState(false);
+  const [pageNum, setPageNum] = useState(1);
 
   const [commentStory, setCommentStory] = useState<Story | null>(null);
   const [rippleStory, setRippleStory] = useState<Story | null>(null);
@@ -32,20 +41,40 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
 
   const activeStory = visibleStories[activeIndex] || visibleStories[0];
 
-  async function syncLiveStories() {
+  // Prioritaskan cerita yang belum pernah dibaca saat mount pertama
+  useEffect(() => {
+    setStories((prev) => prioritizeUnseen(prev));
+  }, []);
+
+  // Catat slide aktif sebagai sudah dilihat
+  useEffect(() => {
+    if (activeStory?.id) {
+      markStorySeen(activeStory.id);
+    }
+    // Jika hampir sampai akhir feed, muat halaman berita berikutnya secara online!
+    if (visibleStories.length > 5 && activeIndex >= visibleStories.length - 3 && !syncing) {
+      const nextPage = pageNum >= 5 ? 1 : pageNum + 1;
+      setPageNum(nextPage);
+      syncLiveStories(nextPage, true);
+    }
+  }, [activeIndex, activeStory?.id]);
+
+  async function syncLiveStories(targetPage = 1, appendMode = false) {
     if (syncing) return;
     setSyncing(true);
     try {
-      const res = await fetch("/api/live-sync", { method: "POST" });
+      const res = await fetch(`/api/live-sync?page=${targetPage}`, { method: "POST" });
       if (res.ok) {
         const json = await res.json();
         if (Array.isArray(json.stories) && json.stories.length > 0) {
           setStories((prev) => {
-            // Pertahankan posisi slide yang sedang dibaca, tambahkan cerita baru
             const existingIds = new Set(prev.map((p) => p.id));
-            const brandNew = (json.stories as Story[]).filter((s) => !existingIds.has(s.id));
-            if (brandNew.length === 0) return json.stories;
-            return [...brandNew, ...prev];
+            const existingUrls = new Set(prev.map((p) => p.source_url).filter(Boolean));
+            const brandNew = (json.stories as Story[]).filter(
+              (s) => !existingIds.has(s.id) && (!s.source_url || !existingUrls.has(s.source_url))
+            );
+            if (brandNew.length === 0) return prev;
+            return appendMode ? [...prev, ...brandNew] : [...brandNew, ...prev];
           });
         }
       }
@@ -55,14 +84,28 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
     setSyncing(false);
   }
 
-  // Otomatis sync real-time online saat halaman dibuka + tiap 2 menit
+  // Sync otomatis saat dibuka + tiap 2 menit
   useEffect(() => {
-    syncLiveStories();
+    syncLiveStories(1, false);
     const timer = setInterval(() => {
-      syncLiveStories();
+      syncLiveStories(1, false);
     }, 120000);
     return () => clearInterval(timer);
   }, []);
+
+  function shuffleFeed() {
+    setStories((prev) => {
+      const copy = [...prev];
+      for (let i = copy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [copy[i], copy[j]] = [copy[j], copy[i]];
+      }
+      return copy;
+    });
+    setActiveIndex(0);
+    if (scrollRef.current) scrollRef.current.scrollTo({ top: 0, behavior: "smooth" });
+    playSwipeSfx();
+  }
 
   function handleScroll() {
     const el = scrollRef.current;
@@ -70,7 +113,10 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
     const h = el.clientHeight;
     if (h === 0) return;
     const idx = Math.round(el.scrollTop / h);
-    if (idx !== activeIndex) { setActiveIndex(idx); playSwipeSfx(); }
+    if (idx !== activeIndex) {
+      setActiveIndex(idx);
+      playSwipeSfx();
+    }
   }
 
   function scrollToSlide(nextIdx: number) {
@@ -113,7 +159,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
 
         {/* Header Mengambang */}
         <header className="absolute top-3 left-0 right-0 z-30 flex items-center justify-between px-3 sm:px-6 pointer-events-none">
-          <div className="flex items-center gap-2 pointer-events-auto">
+          <div className="flex items-center gap-1.5 pointer-events-auto">
             <span className="md:hidden text-sm font-extrabold tracking-tight drop-shadow">
               Glimmer
             </span>
@@ -128,7 +174,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
                   setActiveIndex(0);
                   if (scrollRef.current) scrollRef.current.scrollTop = 0;
                 }}
-                className={`px-3 py-1 rounded-full text-xs font-semibold capitalize transition ${
+                className={`px-2.5 sm:px-3 py-1 rounded-full text-xs font-semibold capitalize transition ${
                   filterType === tab
                     ? "bg-white text-neutral-950"
                     : "text-neutral-300 hover:text-white"
@@ -141,7 +187,19 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
 
           <div className="flex items-center gap-1.5 pointer-events-auto">
             <button
-              onClick={syncLiveStories}
+              onClick={shuffleFeed}
+              title="Shuffle stories"
+              className="flex items-center gap-1 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md px-2.5 py-1.5 text-xs font-medium text-amber-200 transition"
+            >
+              <Shuffle className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              onClick={() => {
+                const next = pageNum >= 5 ? 1 : pageNum + 1;
+                setPageNum(next);
+                syncLiveStories(next, false);
+              }}
               disabled={syncing}
               title="Real-time online sync"
               className="flex items-center gap-1.5 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md px-2.5 py-1.5 text-xs font-medium text-emerald-300 transition disabled:opacity-70"
@@ -160,7 +218,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
           </div>
         </header>
 
-        {/* PANGGUNG FEED TIKTOK */}
+        {/* PANGGUNG FEED */}
         <div className="relative w-full h-full md:w-[410px] md:h-[min(90dvh,780px)] md:rounded-3xl md:overflow-hidden md:border md:border-white/15 md:shadow-2xl z-10">
           <div
             ref={scrollRef}
@@ -174,7 +232,7 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
                   {syncing ? "Fetching fresh good stories..." : "No stories in this filter yet"}
                 </h3>
                 <p className="text-sm text-neutral-400 mt-1">
-                  Switch back to For You or share the first community good moment!
+                  Switch back to For You or tap Live to discover fresh stories!
                 </p>
               </div>
             ) : (
@@ -199,20 +257,20 @@ export default function FeedView({ initialStories, rejectedCount }: FeedViewProp
                   </div>
                   <h2 className="font-serif text-3xl text-white">You&apos;re all caught up</h2>
                   <p className="text-sm text-neutral-400 mt-2 max-w-xs leading-relaxed">
-                    Glimmer checks live global sources automatically so fresh good things keep arriving.
+                    Tap Shuffle or Load More to explore deeper archives &amp; fresh live stories.
                   </p>
                   <div className="flex items-center gap-2 mt-6">
                     <button
-                      onClick={() => scrollToSlide(0)}
+                      onClick={shuffleFeed}
                       className="rounded-full bg-white text-neutral-950 px-5 py-2 text-xs font-bold hover:bg-neutral-200 transition"
                     >
-                      Back to Top
+                      Shuffle Feed
                     </button>
                     <button
-                      onClick={syncLiveStories}
+                      onClick={() => syncLiveStories(pageNum >= 5 ? 1 : pageNum + 1, false)}
                       className="rounded-full bg-amber-300 text-neutral-950 px-5 py-2 text-xs font-bold hover:brightness-105 transition"
                     >
-                      {syncing ? "Syncing..." : "Check Live Now"}
+                      {syncing ? "Syncing..." : "Load More Live"}
                     </button>
                   </div>
                 </div>
