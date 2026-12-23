@@ -4,6 +4,23 @@ import { useState } from "react";
 import { X, Copy, Check, Share2, ExternalLink } from "lucide-react";
 import type { Story } from "@/types/story";
 
+function getNaturalLead(category: string): string {
+  switch (category) {
+    case "Kindness":
+      return "Needed this reminder today —";
+    case "Nature":
+      return "A real win for the planet:";
+    case "Science":
+      return "Some genuinely exciting progress:";
+    case "Community":
+      return "Love seeing communities pull together:";
+    case "Health":
+      return "Worth celebrating today:";
+    default:
+      return "A bright spot in today's feed:";
+  }
+}
+
 export default function ShareModal({
   story,
   onClose
@@ -18,26 +35,32 @@ export default function ShareModal({
       ? `${window.location.origin}/story/${story.id}`
       : `https://glimmer-feed.vercel.app/story/${story.id}`;
 
-  const shareText = `✨ Something good happened: ${story.title}`;
+  const lead = getNaturalLead(story.category);
+  const shortTitle =
+    story.title.length > 165 ? `${story.title.slice(0, 162)}...` : story.title;
+
+  const xText = `${lead} ${shortTitle}\n\nvia Glimmer by @andryaoe`;
+  const farcasterText = `${lead} ${story.title}\n\nvia Glimmer by @andryaoe.eth`;
+  const generalText = `${lead} ${story.title}\n\nvia Glimmer (by @andryaoe)`;
 
   const xUrl = `https://twitter.com/intent/tweet?text=${encodeURIComponent(
-    shareText
+    xText
   )}&url=${encodeURIComponent(shareUrl)}`;
 
   const farcasterUrl = `https://warpcast.com/~/compose?text=${encodeURIComponent(
-    shareText
+    farcasterText
   )}&embeds[]=${encodeURIComponent(shareUrl)}`;
 
   const whatsappUrl = `https://wa.me/?text=${encodeURIComponent(
-    `${shareText}\n\n${shareUrl}`
+    `${generalText}\n${shareUrl}`
   )}`;
 
   const telegramUrl = `https://t.me/share/url?url=${encodeURIComponent(
     shareUrl
-  )}&text=${encodeURIComponent(shareText)}`;
+  )}&text=${encodeURIComponent(generalText)}`;
 
   async function handleCopy() {
-    await navigator.clipboard.writeText(shareUrl);
+    await navigator.clipboard.writeText(`${generalText}\n${shareUrl}`);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   }
@@ -47,7 +70,7 @@ export default function ShareModal({
       try {
         await navigator.share({
           title: story.title,
-          text: shareText,
+          text: generalText,
           url: shareUrl
         });
       } catch {
@@ -73,7 +96,6 @@ export default function ShareModal({
           </button>
         </div>
 
-        {/* Tombol Sosial Utama */}
         <div className="grid grid-cols-2 gap-2.5">
           <a
             href={farcasterUrl}
@@ -114,7 +136,6 @@ export default function ShareModal({
           </a>
         </div>
 
-        {/* Native Share + Copy Link */}
         <div className="flex items-center gap-2 pt-1">
           <button
             type="button"
@@ -122,7 +143,7 @@ export default function ShareModal({
             className="flex-1 flex items-center justify-center gap-2 rounded-xl bg-white/10 hover:bg-white/15 border border-white/15 py-2.5 px-4 text-xs font-semibold text-white transition"
           >
             {copied ? <Check className="w-4 h-4 text-emerald-400" /> : <Copy className="w-4 h-4" />}
-            <span>{copied ? "Link Copied!" : "Copy Story Link"}</span>
+            <span>{copied ? "Copied with Credit!" : "Copy Story Link"}</span>
           </button>
 
           {typeof navigator !== "undefined" && "share" in navigator && (
