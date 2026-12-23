@@ -17,6 +17,7 @@ import type { Story } from "@/types/story";
 import { getStoredIdSet, toggleStoredId } from "@/lib/anon-passport";
 import ShareModal from "./ShareModal";
 import { playLikeSfx } from "@/lib/sound-fx";
+import { getCoverFallback, resolveStoryImage } from "@/lib/safe-image";
 
 interface StorySlideProps {
   story: Story;
@@ -26,8 +27,8 @@ interface StorySlideProps {
   onStoryHidden?: (id: string) => void;
 }
 
-const SAFE_FALLBACK_PHOTO =
-  "https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Sunrise_over_the_mountains.jpg/1080px-Sunrise_over_the_mountains.jpg";
+const SAFE_FALLBACK_PHOTO = "/api/cover?cat=Kindness";
+
 
 function renderHighlightedTitle(title: string, highlightWord: string | null) {
   if (!highlightWord) return title;
@@ -178,7 +179,7 @@ export default function StorySlide({
         <img
           src={imgSrc}
           alt={story.title}
-          onError={() => setImgSrc(SAFE_FALLBACK_PHOTO)}
+          onError={() => setImgSrc(getCoverFallback(story.category, story.id))}
           className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
             isActive ? "animate-ken-burns" : ""
           }`}

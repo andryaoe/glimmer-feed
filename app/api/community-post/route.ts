@@ -3,15 +3,15 @@ import { getServerSupabase } from "@/lib/supabase-server";
 
 const PRESET_IMAGES: Record<string, string> = {
   Kindness:
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Community_garden_in_Manhattan.jpg/1080px-Community_garden_in_Manhattan.jpg",
+    "https://glimmer-feed.vercel.app/api/cover?cat=Kindnesshttps://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Community_garden_in_Manhattan.jpg/1080px-Community_garden_in_Manhattan.jpgseed=1",
   Nature:
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/3/36/Hopetoun_falls.jpg/1080px-Hopetoun_falls.jpg",
+    "https://glimmer-feed.vercel.app/api/cover?cat=Naturehttps://upload.wikimedia.org/wikipedia/commons/thumb/3/36/Hopetoun_falls.jpg/1080px-Hopetoun_falls.jpgseed=6",
   Science:
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0d/Hubble_ultra_deep_field_high_rez_edit1.jpg/1080px-Hubble_ultra_deep_field_high_rez_edit1.jpg",
+    "https://glimmer-feed.vercel.app/api/cover?cat=Sciencehttps://upload.wikimedia.org/wikipedia/commons/thumb/0/0d/Hubble_ultra_deep_field_high_rez_edit1.jpg/1080px-Hubble_ultra_deep_field_high_rez_edit1.jpgseed=4",
   Community:
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Sunrise_over_the_mountains.jpg/1080px-Sunrise_over_the_mountains.jpg",
+    "https://glimmer-feed.vercel.app/api/cover?cat=Communityhttps://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Sunrise_over_the_mountains.jpg/1080px-Sunrise_over_the_mountains.jpgseed=3",
   Health:
-    "https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Sunrise_over_the_mountains.jpg/1080px-Sunrise_over_the_mountains.jpg"
+    "https://glimmer-feed.vercel.app/api/cover?cat=Communityhttps://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Sunrise_over_the_mountains.jpg/1080px-Sunrise_over_the_mountains.jpgseed=3"
 };
 
 const BLOCKED_WORDS = [

@@ -61,14 +61,14 @@ function detectCategory(text: string, fallback: string) {
 }
 
 const WIKI_KINDNESS_PHOTOS = [
-  "https://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Community_garden_in_Manhattan.jpg/1080px-Community_garden_in_Manhattan.jpg",
-  "https://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Biblioth%C3%A8que_Sainte-Genevi%C3%A8ve_01.jpg/1080px-Biblioth%C3%A8que_Sainte-Genevi%C3%A8ve_01.jpg",
-  "https://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Sunrise_over_the_mountains.jpg/1080px-Sunrise_over_the_mountains.jpg"
+  "https://glimmer-feed.vercel.app/api/cover?cat=Kindnesshttps://upload.wikimedia.org/wikipedia/commons/thumb/a/a9/Community_garden_in_Manhattan.jpg/1080px-Community_garden_in_Manhattan.jpgseed=1",
+  "https://glimmer-feed.vercel.app/api/cover?cat=Kindnesshttps://upload.wikimedia.org/wikipedia/commons/thumb/2/21/Biblioth%C3%A8que_Sainte-Genevi%C3%A8ve_01.jpg/1080px-Biblioth%C3%A8que_Sainte-Genevi%C3%A8ve_01.jpgseed=2",
+  "https://glimmer-feed.vercel.app/api/cover?cat=Communityhttps://upload.wikimedia.org/wikipedia/commons/thumb/8/82/Sunrise_over_the_mountains.jpg/1080px-Sunrise_over_the_mountains.jpgseed=3"
 ];
 
 const SCIENCE_PHOTOS = [
-  "https://upload.wikimedia.org/wikipedia/commons/thumb/0/0d/Hubble_ultra_deep_field_high_rez_edit1.jpg/1080px-Hubble_ultra_deep_field_high_rez_edit1.jpg",
-  "https://upload.wikimedia.org/wikipedia/commons/thumb/9/97/The_Earth_seen_from_Apollo_17.jpg/1080px-The_Earth_seen_from_Apollo_17.jpg"
+  "https://glimmer-feed.vercel.app/api/cover?cat=Sciencehttps://upload.wikimedia.org/wikipedia/commons/thumb/0/0d/Hubble_ultra_deep_field_high_rez_edit1.jpg/1080px-Hubble_ultra_deep_field_high_rez_edit1.jpgseed=4",
+  "https://glimmer-feed.vercel.app/api/cover?cat=Sciencehttps://upload.wikimedia.org/wikipedia/commons/thumb/9/97/The_Earth_seen_from_Apollo_17.jpg/1080px-The_Earth_seen_from_Apollo_17.jpgseed=5"
 ];
 
 export async function POST(req: Request) {
@@ -221,7 +221,7 @@ export async function POST(req: Request) {
 
   try {
     const res = await fetch(
-      "https://en.wikipedia.org/w/api.php?action=query&list=logevents&letype=thanks&lelimit=4&format=json",
+      "https://en.wikipedia.org/w/api.php?action=query&list=logevents&letype=thanksletype=thanks&lelimit=4lelimit=1&format=json",
       { signal: AbortSignal.timeout(5000) }
     );
     if (res.ok) {

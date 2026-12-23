@@ -5,6 +5,7 @@ import Link from "next/link";
 import { Search, MapPin, Heart, Sparkles, RefreshCw } from "lucide-react";
 import type { Story } from "@/types/story";
 import AppShell from "./AppShell";
+import { getCoverFallback, resolveStoryImage } from "@/lib/safe-image";
 
 const CATEGORIES = ["All", "Kindness", "Nature", "Science", "Community", "Health"];
 
@@ -32,7 +33,7 @@ export default function ExploreClient({
         }
       }
     } catch {
-      // Abaikan jika gagal
+      // Abaikan
     }
     setSyncing(false);
   }
@@ -105,8 +106,15 @@ export default function ExploreClient({
                 className="group relative aspect-[9/14] rounded-2xl overflow-hidden bg-neutral-900 border border-white/10"
               >
                 <img
-                  src={story.image_url}
+                  src={resolveStoryImage(story.image_url, story.category, story.id)}
                   alt={story.title}
+                  onError={(e) => {
+                    const img = e.currentTarget;
+                    if (!img.dataset.fallback) {
+                      img.dataset.fallback = "1";
+                      img.src = getCoverFallback(story.category, story.id);
+                    }
+                  }}
                   className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-500"
                 />
                 <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-transparent" />

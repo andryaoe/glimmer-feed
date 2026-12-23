@@ -7,6 +7,7 @@ import type { Story } from "@/types/story";
 import { supabase } from "@/lib/supabase";
 import { getStoredIdSet, toggleStoredId } from "@/lib/anon-passport";
 import AppShell from "@/components/AppShell";
+import { getCoverFallback, resolveStoryImage } from "@/lib/safe-image";
 
 export default function SavedPage() {
   const [stories, setStories] = useState<Story[]>([]);
@@ -72,7 +73,7 @@ export default function SavedPage() {
                 >
                   <Link href={`/story/${story.id}`} className="block w-full h-full">
                     <img
-                      src={story.image_url}
+                      src={resolveStoryImage(story.image_url, story.category, story.id)} onError={(e) => { const img = e.currentTarget; if (!img.dataset.fb) { img.dataset.fb = "1"; img.src = getCoverFallback(story.category, story.id); } }}
                       alt={story.title}
                       className="absolute inset-0 w-full h-full object-cover"
                     />
