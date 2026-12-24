@@ -31,6 +31,8 @@ export default function WhisperSlide({
   const [showWrite, setShowWrite] = useState(false);
   const [newMessage, setNewMessage] = useState("");
   const [newCity, setNewCity] = useState("Indonesia");
+  const [honeypot, setHoneypot] = useState("");
+  const [challenge, setChallenge] = useState<{ nonce: string; issuedAt: number; sig: string } | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
 
@@ -38,6 +40,13 @@ export default function WhisperSlide({
     setWarmth(whisper.warmth_count);
     setRepliesCount(whisper.replies_count);
   }, [whisper.id, whisper.warmth_count, whisper.replies_count]);
+
+  function refreshChallenge() {
+    fetch("/api/human-challenge", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => setChallenge(d))
+      .catch(() => {});
+  }
 
   async function handleSendWarmth() {
     setWarmSent(true);
@@ -57,6 +66,7 @@ export default function WhisperSlide({
     setShowReplies(true);
     setLoadingReplies(true);
     setError("");
+    refreshChallenge();
     try {
       const res = await fetch(`/api/whispers?whisperId=${encodeURIComponent(whisper.id)}`, {
         cache: "no-store"
@@ -82,7 +92,9 @@ export default function WhisperSlide({
           type: "reply",
           whisperId: whisper.id,
           authorName: getOrCreateAnonName(),
-          body: replyText
+          body: replyText,
+          website_url: honeypot,
+          ...(challenge || {})
         })
       });
       const json = await res.json();
@@ -92,6 +104,7 @@ export default function WhisperSlide({
         setRepliesCount((c) => c + 1);
         onReplyAdded(whisper.id);
         setReplyText("");
+        refreshChallenge();
         playSuccessSfx();
       }
     } catch {
@@ -112,7 +125,9 @@ export default function WhisperSlide({
         body: JSON.stringify({
           authorName: getOrCreateAnonName(),
           city: newCity,
-          message: newMessage
+          message: newMessage,
+          website_url: honeypot,
+          ...(challenge || {})
         })
       });
       const json = await res.json();
@@ -182,6 +197,7 @@ export default function WhisperSlide({
             type="button"
             onClick={() => {
               setError("");
+              refreshChallenge();
               setShowWrite(true);
             }}
             className="inline-flex items-center gap-2 rounded-full bg-emerald-400/20 hover:bg-emerald-400/30 border border-emerald-300/35 text-emerald-200 font-semibold px-4 py-2.5 text-xs sm:text-sm backdrop-blur-md transition"
@@ -236,6 +252,7 @@ export default function WhisperSlide({
               onSubmit={handleReplySubmit}
               className="shrink-0 p-3 pb-[calc(0.75rem+env(safe-area-inset-bottom))] border-t border-white/10 bg-neutral-950 flex items-center gap-2"
             >
+              <input type="text" tabIndex={-1} value={honeypot} onChange={(e) => setHoneypot(e.target.value)} className="hidden" />
               <input
                 value={replyText}
                 onChange={(e) => setReplyText(e.target.value)}
@@ -273,7 +290,7 @@ export default function WhisperSlide({
             </div>
 
             <p className="text-xs text-neutral-400">
-              Share one real good thing from your day or a gentle word of encouragement. The next visitor scrolling Glimmer will see it!
+              Share one real good thing from your day or a gentle word of encouragement.
             </p>
 
             {error && (
@@ -283,6 +300,7 @@ export default function WhisperSlide({
             )}
 
             <form onSubmit={handleNewWhisper} className="space-y-3">
+              <input type="text" tabIndex={-1} value={honeypot} onChange={(e) => setHoneypot(e.target.value)} className="hidden" />
               <textarea
                 required
                 rows={3}
@@ -301,7 +319,7 @@ export default function WhisperSlide({
               />
               <button
                 type="submit"
-                disabled={submitting || newMessage.trim().length < 4}
+                disabled={submitting || newMessage.trim().length < 6}
                 className="w-full rounded-xl bg-amber-300 text-neutral-950 font-bold py-3 text-sm hover:brightness-105 disabled:opacity-40 transition"
               >
                 {submitting ? "Sending..." : "Send Into the Feed"}

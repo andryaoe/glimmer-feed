@@ -1,8 +1,8 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { X, Sparkles, Camera, ImagePlus, Trash2 } from "lucide-react";
+import { X, Sparkles, Camera, ImagePlus, Trash2, ShieldCheck } from "lucide-react";
 import type { Story, TemplateStyle } from "@/types/story";
 import { playSuccessSfx } from "@/lib/sound-fx";
 import { getOrCreateAnonName } from "@/lib/anon-passport";
@@ -12,7 +12,6 @@ interface ShareGoodModalProps {
   onCreated?: (story: Story) => void;
 }
 
-// Kompres foto HP menjadi JPEG ringan (<150KB) langsung di browser
 async function compressImageFile(file: File): Promise<string> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
@@ -53,15 +52,36 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
   const [category, setCategory] = useState("Kindness");
   const [country, setCountry] = useState("Indonesia");
   const [sourceUrl, setSourceUrl] = useState("");
-  const [imageUrl, setImageUrl] = useState("");
   const [uploadedPreview, setUploadedPreview] = useState("");
   const [compressing, setCompressing] = useState(false);
   const [style, setStyle] = useState<TemplateStyle>("highlight");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [websiteUrl, setWebsiteUrl] = useState(""); // Honeypot jebakan bot
+
+  const [challenge, setChallenge] = useState<{
+    nonce: string;
+    issuedAt: number;
+    sig: string;
+  } | null>(null);
+
+  const [holdProgress, setHoldProgress] = useState(0);
+  const holdStartRef = useRef<number | null>(null);
+  const holdTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   const galleryInputRef = useRef<HTMLInputElement | null>(null);
   const cameraInputRef = useRef<HTMLInputElement | null>(null);
+
+  useEffect(() => {
+    fetch("/api/human-challenge", { cache: "no-store" })
+      .then((r) => r.json())
+      .then((d) => setChallenge(d))
+      .catch(() => {});
+
+    return () => {
+      if (holdTimerRef.current) clearInterval(holdTimerRef.current);
+    };
+  }, []);
 
   async function handleFileChange(e: React.ChangeEvent<HTMLInputElement>) {
     const file = e.target.files?.[0];
@@ -71,7 +91,6 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
     try {
       const dataUri = await compressImageFile(file);
       setUploadedPreview(dataUri);
-      setImageUrl("");
     } catch {
       setError("Could not process photo. Try a different image.");
     }
@@ -79,11 +98,24 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
     e.target.value = "";
   }
 
-  async function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  async function submitPost(measuredHoldMs: number) {
+    if (submitting) return;
     setError("");
-    setSubmitting(true);
 
+    if (title.trim().length < 10) {
+      setError("Please write a headline of at least 10 characters.");
+      return;
+    }
+    if (!uploadedPreview) {
+      setError("Please take or upload a real photo from your device.");
+      return;
+    }
+    if (!challenge) {
+      setError("Human verification token missing. Please reopen.");
+      return;
+    }
+
+    setSubmitting(true);
     try {
       const res = await fetch("/api/community-post", {
         method: "POST",
@@ -94,9 +126,14 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
           category,
           country,
           source_url: sourceUrl || null,
-          image_url: uploadedPreview || imageUrl || null,
+          image_url: uploadedPreview,
           template_style: style,
-          author_name: getOrCreateAnonName()
+          author_name: getOrCreateAnonName(),
+          nonce: challenge.nonce,
+          issuedAt: challenge.issuedAt,
+          sig: challenge.sig,
+          holdMs: measuredHoldMs,
+          website_url: websiteUrl
         })
       });
       const json = await res.json();
@@ -119,13 +156,47 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
     }
   }
 
+  function startHold(e: React.PointerEvent) {
+    if (submitting || compressing) return;
+    if (!e.isTrusted) return;
+    setError("");
+    holdStartRef.current = Date.now();
+    setHoldProgress(5);
+
+    if (holdTimerRef.current) clearInterval(holdTimerRef.current);
+    holdTimerRef.current = setInterval(() => {
+      if (!holdStartRef.current) return;
+      const elapsed = Date.now() - holdStartRef.current;
+      const pct = Math.min(100, Math.round((elapsed / 1400) * 100));
+      setHoldProgress(pct);
+      if (elapsed >= 1400) {
+        if (holdTimerRef.current) clearInterval(holdTimerRef.current);
+        holdTimerRef.current = null;
+        holdStartRef.current = null;
+        setHoldProgress(100);
+        submitPost(elapsed);
+      }
+    }, 40);
+  }
+
+  function cancelHold() {
+    if (holdTimerRef.current) {
+      clearInterval(holdTimerRef.current);
+      holdTimerRef.current = null;
+    }
+    if (holdStartRef.current && Date.now() - holdStartRef.current < 1400) {
+      setHoldProgress(0);
+    }
+    holdStartRef.current = null;
+  }
+
   return (
     <div className="fixed inset-0 z-[100] flex items-end md:items-center justify-center bg-black/75 backdrop-blur-sm p-0 md:p-4">
       <div className="w-full md:max-w-lg max-h-[90dvh] overflow-y-auto bg-neutral-900 border-t md:border border-white/15 rounded-t-3xl md:rounded-3xl p-5 pb-[calc(1.5rem+env(safe-area-inset-bottom))] space-y-4 shadow-2xl">
         <div className="flex items-center justify-between">
           <div className="flex items-center gap-2">
             <Sparkles className="w-5 h-5 text-amber-300" />
-            <h2 className="font-bold text-lg">Share Something Good</h2>
+            <h2 className="font-bold text-lg">Share a Real Human Moment</h2>
           </div>
           <button
             type="button"
@@ -137,7 +208,7 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
         </div>
 
         <p className="text-xs text-neutral-400">
-          Snap a real-life moment of kindness or share a positive news link. Spam &amp; outrage are automatically filtered.
+          Human-only community space: snap or upload a genuine photo of kindness you witnessed. Bots &amp; automated agents are blocked.
         </p>
 
         {error && (
@@ -146,7 +217,18 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
           </div>
         )}
 
-        <form onSubmit={handleSubmit} className="space-y-3.5">
+        <form onSubmit={(e) => e.preventDefault()} className="space-y-3.5">
+          {/* Honeypot input tersembunyi untuk menjebak AI Agent/Bot */}
+          <input
+            type="text"
+            tabIndex={-1}
+            autoComplete="off"
+            value={websiteUrl}
+            onChange={(e) => setWebsiteUrl(e.target.value)}
+            aria-hidden="true"
+            className="hidden"
+          />
+
           <div>
             <label className="block text-xs font-semibold text-neutral-300 mb-1">
               Headline / Good Moment *
@@ -175,10 +257,10 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
             />
           </div>
 
-          {/* Pilihan Foto: Kamera Langsung, Galeri Device, atau URL */}
+          {/* Wajib Foto Asli dari Kamera/Device */}
           <div className="space-y-2">
             <label className="block text-xs font-semibold text-neutral-300">
-              Photo (Camera, Device, or URL)
+              Real Photo from Camera or Device *
             </label>
 
             <input
@@ -213,36 +295,26 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
                 </button>
               </div>
             ) : (
-              <div className="space-y-2">
-                <div className="grid grid-cols-2 gap-2.5">
-                  <button
-                    type="button"
-                    disabled={compressing}
-                    onClick={() => cameraInputRef.current?.click()}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 py-2.5 px-3 text-xs font-semibold text-amber-200 transition"
-                  >
-                    <Camera className="w-4 h-4" />
-                    <span>{compressing ? "Processing..." : "Take Photo"}</span>
-                  </button>
+              <div className="grid grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  disabled={compressing}
+                  onClick={() => cameraInputRef.current?.click()}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 py-3 px-3 text-xs font-semibold text-amber-200 transition"
+                >
+                  <Camera className="w-4 h-4" />
+                  <span>{compressing ? "Processing..." : "Take Photo"}</span>
+                </button>
 
-                  <button
-                    type="button"
-                    disabled={compressing}
-                    onClick={() => galleryInputRef.current?.click()}
-                    className="flex items-center justify-center gap-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 py-2.5 px-3 text-xs font-semibold text-emerald-200 transition"
-                  >
-                    <ImagePlus className="w-4 h-4" />
-                    <span>{compressing ? "Processing..." : "From Device"}</span>
-                  </button>
-                </div>
-
-                <input
-                  type="url"
-                  value={imageUrl}
-                  onChange={(e) => setImageUrl(e.target.value)}
-                  placeholder="Or paste photo URL https://... (optional)"
-                  className="w-full bg-neutral-950 border border-white/15 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-300"
-                />
+                <button
+                  type="button"
+                  disabled={compressing}
+                  onClick={() => galleryInputRef.current?.click()}
+                  className="flex items-center justify-center gap-2 rounded-xl bg-white/5 hover:bg-white/10 border border-white/15 py-3 px-3 text-xs font-semibold text-emerald-200 transition"
+                >
+                  <ImagePlus className="w-4 h-4" />
+                  <span>{compressing ? "Processing..." : "From Device"}</span>
+                </button>
               </div>
             )}
           </div>
@@ -283,7 +355,7 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
               type="url"
               value={sourceUrl}
               onChange={(e) => setSourceUrl(e.target.value)}
-              placeholder="https://... (auto-fetches cover if no photo chosen)"
+              placeholder="https://... (if citing an article)"
               className="w-full bg-neutral-950 border border-white/15 rounded-xl px-3.5 py-2 text-xs text-white focus:outline-none focus:border-amber-300"
             />
           </div>
@@ -310,12 +382,32 @@ export default function ShareGoodModal({ onClose, onCreated }: ShareGoodModalPro
             </div>
           </div>
 
+          {/* Tombol Press & Hold 1.5s Verifikasi Manusia */}
           <button
-            type="submit"
+            type="button"
             disabled={submitting || compressing}
-            className="w-full rounded-xl bg-gradient-to-r from-amber-300 to-orange-300 text-neutral-950 font-bold py-3 text-sm hover:brightness-105 disabled:opacity-50 transition"
+            onPointerDown={startHold}
+            onPointerUp={cancelHold}
+            onPointerLeave={cancelHold}
+            onPointerCancel={cancelHold}
+            className="relative w-full overflow-hidden rounded-xl bg-neutral-800 border border-amber-300/40 text-white font-bold py-3.5 text-sm select-none touch-none disabled:opacity-50"
           >
-            {submitting ? "Publishing..." : "Publish to Feed"}
+            <div
+              className="absolute inset-y-0 left-0 bg-gradient-to-r from-amber-300 to-orange-300 transition-all duration-75"
+              style={{ width: `${holdProgress}%` }}
+            />
+            <span
+              className={`relative z-10 inline-flex items-center justify-center gap-2 ${
+                holdProgress > 45 ? "text-neutral-950" : "text-amber-200"
+              }`}
+            >
+              <ShieldCheck className="w-4 h-4" />
+              {submitting
+                ? "Publishing..."
+                : holdProgress > 0
+                  ? `Hold to verify (${holdProgress}%)`
+                  : "Press & Hold (1.5s) to Verify Human & Publish"}
+            </span>
           </button>
         </form>
       </div>

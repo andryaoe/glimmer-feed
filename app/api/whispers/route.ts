@@ -1,11 +1,13 @@
 import { NextResponse } from "next/server";
 import { getServerSupabase } from "@/lib/supabase-server";
+import { verifyHumanSubmission } from "@/lib/human-guard";
 
 export const dynamic = "force-dynamic";
+export const runtime = "nodejs";
 
 const BAD_WORDS = [
   "murder", "kill", "hate", "scam", "crypto airdrop", "free money",
-  "porn", "casino", "betting", "http://", "https://"
+  "porn", "casino", "betting", "http://", "https://", "testing agent", "ai agent"
 ];
 
 export async function GET(req: Request) {
@@ -42,15 +44,29 @@ export async function GET(req: Request) {
 export async function POST(req: Request) {
   try {
     const body = await req.json();
+
+    const guard = await verifyHumanSubmission(req, {
+      nonce: body.nonce,
+      issuedAt: body.issuedAt,
+      sig: body.sig,
+      honeypot: body.website_url,
+      kind: "whisper",
+      minDelayMs: 2500,
+      maxPerHour: 6
+    });
+    if (!guard.ok) {
+      return NextResponse.json({ error: guard.reason }, { status: guard.status });
+    }
+
     const supabase = getServerSupabase();
 
     if (body.type === "reply") {
       const whisperId = String(body.whisperId || "");
-      const authorName = String(body.authorName || "Morning Guest").trim().slice(0, 40);
+      const authorName = String(body.authorName || "Sunny Guest").trim().slice(0, 40);
       const replyBody = String(body.body || "").trim();
 
-      if (!whisperId || replyBody.length < 1 || replyBody.length > 280) {
-        return NextResponse.json({ error: "Reply must be 1–280 characters." }, { status: 400 });
+      if (!whisperId || replyBody.length < 2 || replyBody.length > 280) {
+        return NextResponse.json({ error: "Reply must be 2–280 characters." }, { status: 400 });
       }
       if (BAD_WORDS.some((w) => replyBody.toLowerCase().includes(w))) {
         return NextResponse.json({ error: "Filtered by kindness guard." }, { status: 400 });
@@ -60,7 +76,7 @@ export async function POST(req: Request) {
         .from("whisper_replies")
         .insert({
           whisper_id: whisperId,
-          author_name: authorName.length >= 2 ? authorName : "Morning Guest",
+          author_name: authorName.length >= 2 ? authorName : "Sunny Guest",
           body: replyBody
         })
         .select()
@@ -70,12 +86,12 @@ export async function POST(req: Request) {
       return NextResponse.json({ reply: data });
     }
 
-    const authorName = String(body.authorName || "Morning Guest").trim().slice(0, 40);
+    const authorName = String(body.authorName || "Sunny Guest").trim().slice(0, 40);
     const city = String(body.city || "Earth").trim().slice(0, 45) || "Earth";
     const message = String(body.message || "").trim();
 
-    if (message.length < 4 || message.length > 280) {
-      return NextResponse.json({ error: "Note must be 4–280 characters." }, { status: 400 });
+    if (message.length < 6 || message.length > 280) {
+      return NextResponse.json({ error: "Note must be 6–280 characters." }, { status: 400 });
     }
     if (BAD_WORDS.some((w) => message.toLowerCase().includes(w))) {
       return NextResponse.json({ error: "Keep notes warm, safe, and link-free." }, { status: 400 });
@@ -84,7 +100,7 @@ export async function POST(req: Request) {
     const { data, error } = await supabase
       .from("whispers")
       .insert({
-        author_name: authorName.length >= 2 ? authorName : "Morning Guest",
+        author_name: authorName.length >= 2 ? authorName : "Sunny Guest",
         city,
         message
       })
