@@ -45,6 +45,7 @@ export default function FeedView({
   const [hydrated, setHydrated] = useState(false);
   const [refreshBanner, setRefreshBanner] = useState<string>("");
 
+  const syncingRef = useRef(false);
   const [pullDistance, setPullDistance] = useState(0);
   const pullRef = useRef(0);
   const touchStartYRef = useRef<number | null>(null);
@@ -103,7 +104,6 @@ export default function FeedView({
 
     if (!feedCache.hasSyncedOnce) {
       feedCache.hasSyncedOnce = true;
-      // Sync awal di latar belakang: berita benar-benar baru ditaruh di atas jika masih di slide 0
       syncLiveStories(1, "fresh_top", false);
     }
   }, []);
@@ -117,16 +117,11 @@ export default function FeedView({
     feedCache.pageNum = pageNum;
   }, [hydrated, stories, whispers, filterType, activeIndex, pageNum]);
 
+  // Hanya catat cerita yang sudah dibaca (tanpa auto-loop sync saat di akhir feed!)
   useEffect(() => {
     if (!hydrated) return;
     if (activeEntry?.kind === "story") {
       markStorySeen(activeEntry.data.id);
-    }
-    // Saat tarik jari dari bawah ke atas mendekati akhir list, tambah halaman berikutnya di BAWAH
-    if (feedEntries.length > 5 && activeIndex >= feedEntries.length - 4 && !syncing) {
-      const nextPage = pageNum >= 5 ? 1 : pageNum + 1;
-      setPageNum(nextPage);
-      syncLiveStories(nextPage, "append", false);
     }
   }, [hydrated, activeIndex, activeEntry?.key]);
 
@@ -135,10 +130,12 @@ export default function FeedView({
     mode: "append" | "fresh_top" = "append",
     userTriggered = false
   ) {
-    if (syncing) return;
+    if (syncingRef.current) return;
+    syncingRef.current = true;
     setSyncing(true);
     if (userTriggered) setRefreshBanner("Refreshing fresh stories...");
 
+    let addedCount = 0;
     try {
       const [storyRes, whisperRes] = await Promise.all([
         fetch(`/api/live-sync?page=${targetPage}`, { method: "POST", cache: "no-store" }),
@@ -154,13 +151,11 @@ export default function FeedView({
             const brandNew = (json.stories as Story[]).filter(
               (s) => !existingIds.has(s.id) && (!s.source_url || !existingUrls.has(s.source_url))
             );
+            addedCount = brandNew.length;
 
             if (mode === "fresh_top") {
-              if (brandNew.length > 0) {
-                return [...brandNew, ...prev];
-              }
+              if (brandNew.length > 0) return [...brandNew, ...prev];
               if (userTriggered && prev.length > 3) {
-                // Jika user sengaja tarik-refresh dan belum ada artikel baru dari penerbit, putar 3 cerita teratas ke belakang agar slide atas langsung berubah segar
                 const rotated = [...prev.slice(3), ...prev.slice(0, 3)];
                 return prioritizeUnseen(rotated);
               }
@@ -187,19 +182,26 @@ export default function FeedView({
 
       if (userTriggered) {
         playSuccessSfx();
-        setRefreshBanner("Feed updated!");
+        setRefreshBanner(addedCount > 0 ? `Loaded ${addedCount} new stories!` : "Feed updated!");
         setTimeout(() => setRefreshBanner(""), 2200);
       }
     } catch {
       if (userTriggered) setRefreshBanner("");
+    } finally {
+      syncingRef.current = false;
+      setSyncing(false);
     }
-    setSyncing(false);
+
+    // Jika user klik "Load More Live" di akhir feed tapi tidak ada item baru, langsung shuffle & kembali ke atas
+    if (mode === "append" && userTriggered && addedCount === 0) {
+      shuffleFeed();
+    }
   }
 
   useEffect(() => {
     const timer = setInterval(() => {
       syncLiveStories(1, "append", false);
-    }, 120000);
+    }, 180000);
     return () => clearInterval(timer);
   }, []);
 
@@ -234,7 +236,7 @@ export default function FeedView({
   }
 
   function finishPull() {
-    if (pullRef.current >= 36 && !syncing) {
+    if (pullRef.current >= 36 && !syncingRef.current) {
       const next = pageNum >= 5 ? 1 : pageNum + 1;
       setPageNum(next);
       setActiveIndex(0);
@@ -302,7 +304,6 @@ export default function FeedView({
   return (
     <AppShell rejectedCount={rejectedCount} onStoryCreated={handleStoryCreated}>
       <div className="relative w-full h-full overflow-hidden">
-        {/* Indikator Pull-to-Refresh */}
         {(pullDistance > 8 || refreshBanner) && (
           <div
             className="absolute top-14 md:top-16 left-0 right-0 z-40 flex justify-center pointer-events-none transition-transform duration-100"
@@ -459,7 +460,7 @@ export default function FeedView({
                 {syncing ? "Fetching fresh good stories..." : "No stories in this filter yet"}
               </h3>
               <p className="text-sm text-neutral-400 mt-1">
-                Switch back to For You or pull down to refresh!
+                Switch back to For You or tap the refresh button!
               </p>
             </div>
           ) : (
@@ -505,7 +506,7 @@ export default function FeedView({
                 </div>
                 <h2 className="font-serif text-3xl text-white">You&apos;re all caught up</h2>
                 <p className="text-sm text-neutral-400 mt-2 max-w-xs leading-relaxed">
-                  Tap Shuffle or Load More to explore deeper archives &amp; fresh live stories.
+                  You&apos;ve explored all stories in this batch. Tap Shuffle or Load More to jump back in!
                 </p>
                 <div className="flex items-center gap-2 mt-6">
                   <button
@@ -515,8 +516,9 @@ export default function FeedView({
                     Shuffle Feed
                   </button>
                   <button
+                    disabled={syncing}
                     onClick={() => syncLiveStories(pageNum >= 5 ? 1 : pageNum + 1, "append", true)}
-                    className="rounded-full bg-amber-300 text-neutral-950 px-5 py-2 text-xs font-bold hover:brightness-105 transition"
+                    className="rounded-full bg-amber-300 text-neutral-950 px-5 py-2 text-xs font-bold hover:brightness-105 disabled:opacity-60 transition"
                   >
                     {syncing ? "Syncing..." : "Load More Live"}
                   </button>
