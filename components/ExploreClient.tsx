@@ -108,11 +108,12 @@ export default function ExploreClient({
                 <img
                   src={resolveStoryImage(story.image_url, story.category, story.id)}
                   alt={story.title}
+                  referrerPolicy="no-referrer"
                   onError={(e) => {
                     const img = e.currentTarget;
                     if (!img.dataset.fallback) {
                       img.dataset.fallback = "1";
-                      img.src = getCoverFallback(story.category, story.id);
+                      setStories((prev) => prev.filter((item) => item.id !== story.id));
                     }
                   }}
                   className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition duration-500"

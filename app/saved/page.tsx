@@ -74,7 +74,7 @@ export default function SavedPage() {
                   <Link href={`/story/${story.id}`} className="block w-full h-full">
                     <img
                       src={resolveStoryImage(story.image_url, story.category, story.id)} onError={(e) => { const img = e.currentTarget; if (!img.dataset.fb) { img.dataset.fb = "1"; img.src = getCoverFallback(story.category, story.id); } }}
-                      alt={story.title}
+                      alt={story.title} referrerPolicy="no-referrer"
                       className="absolute inset-0 w-full h-full object-cover"
                     />
                     <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/35 to-transparent" />

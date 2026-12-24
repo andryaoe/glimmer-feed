@@ -27,9 +27,6 @@ interface StorySlideProps {
   onStoryHidden?: (id: string) => void;
 }
 
-const SAFE_FALLBACK_PHOTO = "/api/cover?cat=Kindness";
-
-
 function renderHighlightedTitle(title: string, highlightWord: string | null) {
   if (!highlightWord) return title;
   const escaped = highlightWord.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -55,7 +52,9 @@ export default function StorySlide({
   onOpenRipples,
   onStoryHidden
 }: StorySlideProps) {
-  const [imgSrc, setImgSrc] = useState(story.image_url || SAFE_FALLBACK_PHOTO);
+  const [imgSrc, setImgSrc] = useState(
+    resolveStoryImage(story.image_url, story.category, story.id)
+  );
   const [liked, setLiked] = useState(() => getStoredIdSet("liked").includes(story.id));
   const [saved, setSaved] = useState(() => getStoredIdSet("saved").includes(story.id));
   const [likesCount, setLikesCount] = useState(story.likes_count);
@@ -175,17 +174,27 @@ export default function StorySlide({
         className="relative w-full h-full overflow-hidden bg-neutral-950 select-none"
         onDoubleClick={handleLike}
       >
-        {/* Foto Full-Bleed */}
         <img
           src={imgSrc}
           alt={story.title}
-          onError={() => setImgSrc(getCoverFallback(story.category, story.id))}
+          referrerPolicy="no-referrer"
+          onError={() => {
+            if (
+              story.type === "verified" &&
+              onStoryHidden &&
+              typeof navigator !== "undefined" &&
+              navigator.onLine
+            ) {
+              onStoryHidden(story.id);
+            } else {
+              setImgSrc(getCoverFallback(story.category, story.id));
+            }
+          }}
           className={`absolute inset-0 w-full h-full object-cover transition-opacity duration-500 ${
             isActive ? "animate-ken-burns" : ""
           }`}
         />
 
-        {/* Scrim Gradasi Halus agar Teks Tajam di Mobile & Desktop */}
         <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/40 to-black/35 pointer-events-none" />
         <div className="hidden md:block absolute inset-0 bg-gradient-to-r from-black/70 via-transparent to-black/30 pointer-events-none" />
 
@@ -195,7 +204,6 @@ export default function StorySlide({
           </div>
         )}
 
-        {/* Konten Teks & Sumber (Kiri Bawah) */}
         <div className="absolute bottom-5 left-4 right-16 md:bottom-10 md:left-10 md:right-28 md:max-w-2xl z-20 space-y-3">
           <div className="flex flex-wrap items-center gap-1.5">
             {story.type === "verified" ? (
@@ -237,7 +245,6 @@ export default function StorySlide({
           </div>
         </div>
 
-        {/* Rail Aksi Sosial (Kanan Bawah) */}
         <div className="absolute bottom-5 right-2.5 md:bottom-10 md:right-8 z-20 flex flex-col items-center gap-4">
           <button
             type="button"
