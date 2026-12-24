@@ -1,7 +1,28 @@
 import type { Story } from "@/types/story";
 
+function interleaveBySource(items: Story[]): Story[] {
+  const bySource = new Map<string, Story[]>();
+  for (const item of items) {
+    const src = item.source_name || "Other";
+    if (!bySource.has(src)) bySource.set(src, []);
+    bySource.get(src)!.push(item);
+  }
+  const result: Story[] = [];
+  let added = true;
+  while (added) {
+    added = false;
+    for (const list of Array.from(bySource.values())) {
+      const next = list.shift();
+      if (next) {
+        result.push(next);
+        added = true;
+      }
+    }
+  }
+  return result;
+}
+
 export function interleaveStories(stories: Story[]): Story[] {
-  // Batasi iNaturalist maksimal 3 item di feed agar tidak mendominasi
   let inatCount = 0;
   const balanced = stories.filter((s) => {
     if (s.source_name.includes("iNaturalist")) {
@@ -18,6 +39,12 @@ export function interleaveStories(stories: Story[]): Story[] {
     const cat = order.includes(story.category) ? story.category : "Kindness";
     if (!buckets[cat]) buckets[cat] = [];
     buckets[cat].push(story);
+  }
+
+  for (const cat of order) {
+    if (buckets[cat]) {
+      buckets[cat] = interleaveBySource(buckets[cat]);
+    }
   }
 
   const mixed: Story[] = [];

@@ -58,12 +58,17 @@ const WP_SOURCES = [
 ];
 
 const RSS_SOURCES = [
+  { name: "Fix The News", url: "https://substack.fixthenews.com/feed", defaultCat: "Science", strictPositive: false },
+  { name: "Greater Good (UC Berkeley)", url: "https://greatergood.berkeley.edu/site/rss/articles", defaultCat: "Health", strictPositive: false },
+  { name: "Nice News", url: "https://nicenews.com/feed/", defaultCat: "Kindness", strictPositive: false },
+  { name: "Happy Eco News", url: "https://happyeconews.com/feed/", defaultCat: "Nature", strictPositive: false },
+  { name: "Jane Goodall Institute", url: "https://news.janegoodall.org/feed/", defaultCat: "Nature", strictPositive: false },
   { name: "Good Good Good", url: "https://www.goodgoodgood.co/articles/rss.xml", defaultCat: "Kindness", strictPositive: false },
+  { name: "Earth.org", url: "https://earth.org/feed/", defaultCat: "Nature", strictPositive: true },
   { name: "Nature.com", url: "https://www.nature.com/nature.rss", defaultCat: "Science", strictPositive: true },
   { name: "MIT News", url: "https://news.mit.edu/rss/feed", defaultCat: "Science", strictPositive: true },
   { name: "The Guardian Environment", url: "https://www.theguardian.com/environment/rss", defaultCat: "Nature", strictPositive: true },
   { name: "The Guardian Science", url: "https://www.theguardian.com/science/rss", defaultCat: "Science", strictPositive: true },
-  { name: "ScienceDaily", url: "https://www.sciencedaily.com/rss/top/science.xml", defaultCat: "Science", strictPositive: true },
   { name: "Mongabay Conservation", url: "https://news.mongabay.com/feed/", defaultCat: "Nature", strictPositive: true },
   { name: "NASA APOD", url: "https://science.nasa.gov/feed/apod-basic/", defaultCat: "Science", strictPositive: false }
 ];
@@ -95,6 +100,20 @@ function isGoodPhotoUrl(url) {
   if (!url || !url.startsWith("https://")) return false;
   if (/(avatar|favicon|pixel|1x1|spacer|gravatar|default-logo|placeholder|sprite)/i.test(url)) return false;
   return true;
+}
+
+async function isPhotoReachable(url) {
+  if (!isGoodPhotoUrl(url)) return false;
+  try {
+    const res = await fetch(url, {
+      headers: { Range: "bytes=0-512", "User-Agent": "Mozilla/5.0" },
+      signal: AbortSignal.timeout(4500)
+    });
+    const ct = res.headers.get("content-type") || "";
+    return res.ok && ct.startsWith("image/");
+  } catch {
+    return false;
+  }
 }
 
 function evaluateStory(title, summary, strictPositive = false) {
@@ -143,7 +162,7 @@ function evaluateStory(title, summary, strictPositive = false) {
   }
 
   if (strictPositive) {
-    const positiveSignal = /\b(recover|rebound|restor|protect|discover|thrive|success|save|clean|solar|renewable|breakthrough|cure|treat|vaccine|solve|novel|promise|record|boost|innovat|milestone|grow|heal|help|hope|progress|green|wildlife|reopen|plant|reef|clean energy)\b/;
+    const positiveSignal = /\b(recover|rebound|restor|protect|discover|thrive|success|save|clean|solar|renewable|breakthrough|cure|treat|vaccine|solve|novel|promise|record|boost|innovat|milestone|grow|heal|help|hope|progress|green|wildlife|reopen|plant|reef|clean energy|conservation)\b/;
     if (!positiveSignal.test(text)) {
       return { ok: false, reason: "General outlet without clear good-news signal" };
     }
@@ -157,10 +176,10 @@ function evaluateStory(title, summary, strictPositive = false) {
 
 function detectCategory(text, fallback) {
   const t = text.toLowerCase();
-  if (/\b(forest|ocean|coral|whale|bird|species|tree|solar|wind|climate|wildlife|conservation|river|reef|rebound)\b/.test(t)) return "Nature";
+  if (/\b(forest|ocean|coral|whale|bird|species|tree|solar|wind|climate|wildlife|conservation|river|reef|rebound|chimp|primate|eco)\b/.test(t)) return "Nature";
   if (/\b(science|scientist|research|study|vaccine|cancer|cure|malaria|telescope|space|nasa|battery|fusion|quantum|mit)\b/.test(t)) return "Science";
-  if (/\b(health|hospital|mental|therapy|doctor|patient|sleep|nutrition|gene therapy)\b/.test(t)) return "Health";
-  if (/\b(city|village|library|school|bike|transit|housing|farmer|community|volunteer)\b/.test(t)) return "Community";
+  if (/\b(health|hospital|mental|therapy|doctor|patient|sleep|nutrition|gene therapy|empathy|gratitude|wellbeing|happiness)\b/.test(t)) return "Health";
+  if (/\b(city|village|library|school|bike|transit|housing|farmer|community|volunteer|youth)\b/.test(t)) return "Community";
   return fallback || "Kindness";
 }
 
@@ -170,7 +189,7 @@ const COUNTRY_LIST = [
   "Netherlands", "Canada", "Mexico", "Colombia", "Peru", "Chile", "Australia", "New Zealand",
   "South Korea", "Thailand", "Vietnam", "Philippines", "Singapore", "Malaysia", "Bhutan",
   "Nepal", "Morocco", "Ghana", "Nigeria", "Rwanda", "South Africa", "Costa Rica", "Iceland",
-  "Switzerland", "USA", "California", "New York", "Paris", "Tokyo", "London", "Bogota"
+  "Switzerland", "USA", "California", "New York", "Paris", "Tokyo", "London", "Bogota", "Tanzania"
 ];
 
 function detectCountry(text) {
@@ -215,12 +234,12 @@ async function resolveRealPhoto(rawBlock, articleUrl) {
 
   if (mediaMatch) {
     const u = decodeHtml(mediaMatch[1]);
-    if (isGoodPhotoUrl(u)) return u;
+    if (await isPhotoReachable(u)) return u;
   }
 
   try {
     const res = await fetch(articleUrl, {
-      headers: { "User-Agent": "GlimmerBot/1.0" },
+      headers: { "User-Agent": "Mozilla/5.0" },
       signal: AbortSignal.timeout(5000)
     });
     if (res.ok) {
@@ -231,7 +250,7 @@ async function resolveRealPhoto(rawBlock, articleUrl) {
         html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i);
       if (og) {
         const u = decodeHtml(og[1]);
-        if (isGoodPhotoUrl(u)) return u;
+        if (await isPhotoReachable(u)) return u;
       }
     }
   } catch {
@@ -241,7 +260,7 @@ async function resolveRealPhoto(rawBlock, articleUrl) {
 }
 
 async function main() {
-  console.log("☀️ Mengambil berita baik berfoto asli...");
+  console.log("☀️ Mengambil berita baik dari 17+ sumber global terpercaya...");
   const candidates = [];
   const rejected = [];
 
@@ -261,7 +280,7 @@ async function main() {
           post._embedded?.["wp:featuredmedia"]?.[0]?.source_url ||
           post.jetpack_featured_media_url;
 
-        if (!title || !link || !isGoodPhotoUrl(img)) continue;
+        if (!title || !link || !(await isPhotoReachable(img))) continue;
         const check = evaluateStory(title, summary, false);
         if (!check.ok) {
           rejected.push({ title, source_name: src.name, reason: check.reason });
@@ -292,14 +311,18 @@ async function main() {
   for (const src of RSS_SOURCES) {
     try {
       const res = await fetch(src.url, {
-        headers: { "User-Agent": "GlimmerBot/1.0" },
+        headers: { "User-Agent": "Mozilla/5.0" },
         signal: AbortSignal.timeout(12000)
       });
-      if (!res.ok) continue;
+      if (!res.ok) {
+        console.warn(`⚠️ Lewati ${src.name} (${res.status})`);
+        continue;
+      }
       const xml = await res.text();
       const items = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
 
-      for (const item of items.slice(0, 12)) {
+      let addedFromSrc = 0;
+      for (const item of items.slice(0, 10)) {
         const title = decodeHtml(getTag(item, "title"));
         const rawLink = getTag(item, "link") || (item.match(/<link[^>]+href=["']([^"']+)["']/i)?.[1] || "");
         const link = decodeHtml(rawLink).trim();
@@ -313,7 +336,7 @@ async function main() {
         }
 
         const img = await resolveRealPhoto(item, link);
-        if (!img) continue; // Wajib punya foto asli!
+        if (!img) continue;
 
         const category = detectCategory(`${title} ${summary}`, src.defaultCat);
         const { template_style, highlight_word } = pickTemplateAndHighlight(title, candidates.length);
@@ -333,13 +356,45 @@ async function main() {
           highlight_word,
           created_at: parsedDate
         });
+        addedFromSrc++;
       }
+      console.log(`  • ${src.name}: +${addedFromSrc} cerita berfoto`);
     } catch (err) {
       console.warn(`⚠️ RSS ${src.name}:`, err.message);
     }
   }
 
-  console.log(`✅ Lolos filter & punya foto asli: ${candidates.length} | 🛡️ Ditolak: ${rejected.length}`);
+  // Spaceflight News API (sains & antariksa)
+  try {
+    const res = await fetch("https://api.spaceflightnewsapi.net/v4/articles/?limit=10", {
+      signal: AbortSignal.timeout(7000)
+    });
+    if (res.ok) {
+      const json = await res.json();
+      for (const art of json.results || []) {
+        if (!art.title || !(await isPhotoReachable(art.image_url))) continue;
+        const check = evaluateStory(art.title, art.summary || "", false);
+        if (!check.ok) continue;
+        candidates.push({
+          type: "verified",
+          title: art.title,
+          summary: (art.summary || "").slice(0, 210),
+          image_url: art.image_url,
+          source_url: art.url,
+          source_name: art.news_site || "Space Science",
+          category: "Science",
+          country: detectCountry(`${art.title} ${art.summary || ""}`),
+          template_style: "stat",
+          highlight_word: "Space & Science",
+          created_at: art.published_at || new Date().toISOString()
+        });
+      }
+    }
+  } catch {
+    // Abaikan
+  }
+
+  console.log(`✅ Total lolos filter & foto valid: ${candidates.length} | 🛡️ Ditolak: ${rejected.length}`);
 
   let insertedCount = 0;
   for (const story of candidates) {
@@ -355,11 +410,11 @@ async function main() {
     await fetch(`${SUPABASE_URL}/rest/v1/rejected_logs`, {
       method: "POST",
       headers: buildSupabaseHeaders("return=minimal"),
-      body: JSON.stringify(rejected.slice(0, 15))
+      body: JSON.stringify(rejected.slice(0, 20))
     }).catch(() => {});
   }
 
-  console.log(`🎉 Selesai! ${insertedCount} cerita berfoto asli diproses ke Supabase.`);
+  console.log(`🎉 Selesai! ${insertedCount} cerita diproses ke Supabase.`);
 }
 
 main().catch((err) => {
