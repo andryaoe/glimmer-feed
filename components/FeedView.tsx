@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronUp, ChevronDown, Sun, RefreshCw, Shuffle } from "lucide-react";
+import { ChevronUp, ChevronDown, Sun, RefreshCw, Shuffle, ArrowDown } from "lucide-react";
 import type { Story, WhisperItem } from "@/types/story";
 import AppShell from "./AppShell";
 import StorySlide from "./StorySlide";
@@ -42,6 +42,10 @@ export default function FeedView({
   const [syncing, setSyncing] = useState(false);
   const [pageNum, setPageNum] = useState(1);
 
+  // State khusus Pull-to-Refresh (tarik jari dari atas ke bawah di slide paling atas)
+  const [pullDistance, setPullDistance] = useState(0);
+  const touchStartYRef = useRef<number | null>(null);
+
   const [commentStory, setCommentStory] = useState<Story | null>(null);
   const [rippleStory, setRippleStory] = useState<Story | null>(null);
 
@@ -76,23 +80,25 @@ export default function FeedView({
     setStories((prev) => prioritizeUnseen(prev));
   }, []);
 
+  // Saat tarik jari dari bawah ke atas mendekati akhir feed -> tambah berita di BAWAH secara berurutan
   useEffect(() => {
     if (activeEntry?.kind === "story") {
       markStorySeen(activeEntry.data.id);
     }
-    if (feedEntries.length > 5 && activeIndex >= feedEntries.length - 3 && !syncing) {
+    if (feedEntries.length > 5 && activeIndex >= feedEntries.length - 4 && !syncing) {
       const nextPage = pageNum >= 5 ? 1 : pageNum + 1;
       setPageNum(nextPage);
-      syncLiveStories(nextPage, true);
+      syncLiveStories(nextPage, "append");
     }
   }, [activeIndex, activeEntry?.key]);
 
-  async function syncLiveStories(targetPage = 1, appendMode = false) {
+  // mode: "append" = tambah di bawah (saat scroll ke bawah), "prepend" = refresh ke atas (saat pull-to-refresh / tombol sync)
+  async function syncLiveStories(targetPage = 1, mode: "append" | "prepend" = "append") {
     if (syncing) return;
     setSyncing(true);
     try {
       const [storyRes, whisperRes] = await Promise.all([
-        fetch(`/api/live-sync?page=${targetPage}`, { method: "POST" }),
+        fetch(`/api/live-sync?page=${targetPage}`, { method: "POST", cache: "no-store" }),
         fetch("/api/whispers", { cache: "no-store" })
       ]);
 
@@ -105,11 +111,12 @@ export default function FeedView({
             const brandNew = (json.stories as Story[]).filter(
               (s) => !existingIds.has(s.id) && (!s.source_url || !existingUrls.has(s.source_url))
             );
+            if (mode === "prepend") {
+              // Saat user sengaja refresh dari atas, taruh berita baru di paling atas & prioritaskan yang belum dibaca
+              return prioritizeUnseen([...brandNew, ...prev]);
+            }
             if (brandNew.length === 0) return prev;
-            // Jika user sudah scroll ke bawah, tambahkan di belakang agar layar tidak melompat
-            return appendMode || activeIndex > 0
-              ? [...prev, ...brandNew]
-              : [...brandNew, ...prev];
+            return [...prev, ...brandNew];
           });
         }
       }
@@ -131,13 +138,51 @@ export default function FeedView({
     setSyncing(false);
   }
 
+  // Background sync awal cukup append di bawah agar tidak mengganggu urutan slide saat mulai scroll
   useEffect(() => {
-    syncLiveStories(1, false);
+    syncLiveStories(1, "append");
     const timer = setInterval(() => {
-      syncLiveStories(1, true);
+      syncLiveStories(1, "append");
     }, 120000);
     return () => clearInterval(timer);
   }, []);
+
+  // Gestur Pull-to-Refresh: hanya aktif jika user di posisi paling atas & menarik jari dari atas ke bawah
+  function handleTouchStart(e: React.TouchEvent) {
+    const el = scrollRef.current;
+    if (!el || el.scrollTop > 4) {
+      touchStartYRef.current = null;
+      return;
+    }
+    touchStartYRef.current = e.touches[0].clientY;
+  }
+
+  function handleTouchMove(e: React.TouchEvent) {
+    if (touchStartYRef.current === null) return;
+    const el = scrollRef.current;
+    if (!el || el.scrollTop > 4) {
+      touchStartYRef.current = null;
+      setPullDistance(0);
+      return;
+    }
+    const deltaY = e.touches[0].clientY - touchStartYRef.current;
+    if (deltaY > 10) {
+      setPullDistance(Math.min(90, deltaY * 0.6));
+    } else {
+      setPullDistance(0);
+    }
+  }
+
+  function handleTouchEnd() {
+    if (pullDistance >= 55 && !syncing) {
+      playSwipeSfx();
+      const next = pageNum >= 5 ? 1 : pageNum + 1;
+      setPageNum(next);
+      syncLiveStories(next, "prepend");
+    }
+    touchStartYRef.current = null;
+    setPullDistance(0);
+  }
 
   function shuffleFeed() {
     setStories((prev) => {
@@ -196,6 +241,19 @@ export default function FeedView({
   return (
     <AppShell rejectedCount={rejectedCount} onStoryCreated={handleStoryCreated}>
       <div className="relative w-full h-full overflow-hidden">
+        {/* Indikator Pull-to-Refresh saat tarik jari dari atas ke bawah */}
+        {pullDistance > 12 && (
+          <div
+            className="absolute top-16 left-0 right-0 z-40 flex justify-center pointer-events-none transition-transform"
+            style={{ transform: `translateY(${Math.min(40, pullDistance * 0.45)}px)` }}
+          >
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-300 text-neutral-950 font-bold text-xs px-4 py-1.5 shadow-lg">
+              <ArrowDown className={`w-3.5 h-3.5 ${pullDistance >= 55 ? "rotate-180" : ""} transition-transform`} />
+              <span>{pullDistance >= 55 ? "Release to refresh feed" : "Pull down to refresh"}</span>
+            </div>
+          </div>
+        )}
+
         <header className="absolute top-3 md:top-5 left-0 right-0 z-30 flex flex-col items-center gap-2 px-3 md:px-8 pointer-events-none">
           <div className="w-full flex items-center justify-between">
             <div className="hidden md:flex items-center pointer-events-auto">
@@ -274,11 +332,12 @@ export default function FeedView({
                 onClick={() => {
                   const next = pageNum >= 5 ? 1 : pageNum + 1;
                   setPageNum(next);
-                  syncLiveStories(next, false);
+                  syncLiveStories(next, "prepend");
+                  if (scrollRef.current) scrollRef.current.scrollTo({ top: 0, behavior: "smooth" });
                 }}
                 disabled={syncing}
-                title="Sync live stories"
-                aria-label="Sync live stories"
+                title="Refresh feed"
+                aria-label="Refresh feed"
                 className="relative w-8 h-8 md:w-9 md:h-9 rounded-full bg-black/50 hover:bg-black/70 border border-white/15 backdrop-blur-md flex items-center justify-center text-emerald-300 transition disabled:opacity-70"
               >
                 <RefreshCw className={`w-4 h-4 ${syncing ? "animate-spin" : ""}`} />
@@ -303,6 +362,9 @@ export default function FeedView({
         <div
           ref={scrollRef}
           onScroll={handleScroll}
+          onTouchStart={handleTouchStart}
+          onTouchMove={handleTouchMove}
+          onTouchEnd={handleTouchEnd}
           className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
         >
           {feedEntries.length === 0 ? (
@@ -312,7 +374,7 @@ export default function FeedView({
                 {syncing ? "Fetching fresh good stories..." : "No stories in this filter yet"}
               </h3>
               <p className="text-sm text-neutral-400 mt-1">
-                Switch back to For You or tap the sync button to discover fresh stories!
+                Switch back to For You or pull down to refresh!
               </p>
             </div>
           ) : (
@@ -368,7 +430,7 @@ export default function FeedView({
                     Shuffle Feed
                   </button>
                   <button
-                    onClick={() => syncLiveStories(pageNum >= 5 ? 1 : pageNum + 1, false)}
+                    onClick={() => syncLiveStories(pageNum >= 5 ? 1 : pageNum + 1, "append")}
                     className="rounded-full bg-amber-300 text-neutral-950 px-5 py-2 text-xs font-bold hover:brightness-105 transition"
                   >
                     {syncing ? "Syncing..." : "Load More Live"}
