@@ -12,6 +12,7 @@ import RippleDrawer from "./RippleDrawer";
 import { playSwipeSfx } from "@/lib/sound-fx";
 import { getSeenIds, markStorySeen } from "@/lib/anon-passport";
 import { getSunriseSummary, sortStoriesBySunrise } from "@/lib/sunrise";
+import { feedCache } from "@/lib/feed-cache";
 
 interface FeedViewProps {
   initialStories: Story[];
@@ -41,8 +42,8 @@ export default function FeedView({
   const [activeIndex, setActiveIndex] = useState(0);
   const [syncing, setSyncing] = useState(false);
   const [pageNum, setPageNum] = useState(1);
+  const [hydrated, setHydrated] = useState(false);
 
-  // State khusus Pull-to-Refresh (tarik jari dari atas ke bawah di slide paling atas)
   const [pullDistance, setPullDistance] = useState(0);
   const touchStartYRef = useRef<number | null>(null);
 
@@ -76,12 +77,47 @@ export default function FeedView({
 
   const activeEntry = feedEntries[activeIndex];
 
+  // Pulihkan urutan feed hasil pull-to-refresh/shuffle/scroll saat kembali dari tab lain
   useEffect(() => {
-    setStories((prev) => prioritizeUnseen(prev));
+    if (feedCache.stories.length > 0) {
+      setStories(feedCache.stories);
+      if (feedCache.whispers.length > 0) setWhispers(feedCache.whispers);
+      setFilterType(feedCache.filterType);
+      setPageNum(feedCache.pageNum);
+      setActiveIndex(feedCache.activeIndex);
+
+      requestAnimationFrame(() => {
+        const el = scrollRef.current;
+        if (el && feedCache.activeIndex > 0) {
+          el.scrollTop = feedCache.activeIndex * el.clientHeight;
+        }
+      });
+    } else {
+      const ordered = prioritizeUnseen(initialStories);
+      setStories(ordered);
+      feedCache.stories = ordered;
+      feedCache.whispers = initialWhispers;
+    }
+    setHydrated(true);
+
+    if (!feedCache.hasSyncedOnce) {
+      feedCache.hasSyncedOnce = true;
+      syncLiveStories(1, "append");
+    }
   }, []);
 
-  // Saat tarik jari dari bawah ke atas mendekati akhir feed -> tambah berita di BAWAH secara berurutan
+  // Simpan selalu perubahan feed ke memori sesi klien
   useEffect(() => {
+    if (!hydrated) return;
+    feedCache.stories = stories;
+    feedCache.whispers = whispers;
+    feedCache.filterType = filterType;
+    feedCache.activeIndex = activeIndex;
+    feedCache.pageNum = pageNum;
+  }, [hydrated, stories, whispers, filterType, activeIndex, pageNum]);
+
+  useEffect(() => {
+    if (!hydrated) return;
     if (activeEntry?.kind === "story") {
       markStorySeen(activeEntry.data.id);
     }
@@ -90,9 +126,8 @@ export default function FeedView({
       setPageNum(nextPage);
       syncLiveStories(nextPage, "append");
     }
-  }, [activeIndex, activeEntry?.key]);
+  }, [hydrated, activeIndex, activeEntry?.key]);
 
-  // mode: "append" = tambah di bawah (saat scroll ke bawah), "prepend" = refresh ke atas (saat pull-to-refresh / tombol sync)
   async function syncLiveStories(targetPage = 1, mode: "append" | "prepend" = "append") {
     if (syncing) return;
     setSyncing(true);
@@ -112,7 +147,6 @@ export default function FeedView({
               (s) => !existingIds.has(s.id) && (!s.source_url || !existingUrls.has(s.source_url))
             );
             if (mode === "prepend") {
-              // Saat user sengaja refresh dari atas, taruh berita baru di paling atas & prioritaskan yang belum dibaca
               return prioritizeUnseen([...brandNew, ...prev]);
             }
             if (brandNew.length === 0) return prev;
@@ -138,16 +172,13 @@ export default function FeedView({
     setSyncing(false);
   }
 
-  // Background sync awal cukup append di bawah agar tidak mengganggu urutan slide saat mulai scroll
   useEffect(() => {
-    syncLiveStories(1, "append");
     const timer = setInterval(() => {
       syncLiveStories(1, "append");
     }, 120000);
     return () => clearInterval(timer);
   }, []);
 
-  // Gestur Pull-to-Refresh: hanya aktif jika user di posisi paling atas & menarik jari dari atas ke bawah
   function handleTouchStart(e: React.TouchEvent) {
     const el = scrollRef.current;
     if (!el || el.scrollTop > 4) {
@@ -241,7 +272,6 @@ export default function FeedView({
   return (
     <AppShell rejectedCount={rejectedCount} onStoryCreated={handleStoryCreated}>
       <div className="relative w-full h-full overflow-hidden">
-        {/* Indikator Pull-to-Refresh saat tarik jari dari atas ke bawah */}
         {pullDistance > 12 && (
           <div
             className="absolute top-16 left-0 right-0 z-40 flex justify-center pointer-events-none transition-transform"

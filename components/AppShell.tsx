@@ -15,6 +15,7 @@ import {
 import AmbientAudio from "./AmbientAudio";
 import ShareGoodModal from "./ShareGoodModal";
 import type { Story } from "@/types/story";
+import { prependStoryToCache } from "@/lib/feed-cache";
 
 interface AppShellProps {
   children: React.ReactNode;
@@ -175,6 +176,7 @@ export default function AppShell({
           onClose={() => setShowPostModal(false)}
           onCreated={(newStory) => {
             setShowPostModal(false);
+            prependStoryToCache(newStory);
             if (onStoryCreated) onStoryCreated(newStory);
           }}
         />
