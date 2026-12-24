@@ -51,13 +51,12 @@ function buildSupabaseHeaders(prefer) {
 }
 
 const WP_SOURCES = [
-  { name: "Good News Network", url: "https://www.goodnewsnetwork.org/wp-json/wp/v2/posts?per_page=12&_embed", defaultCat: "Kindness" },
-  { name: "Reasons to be Cheerful", url: "https://reasonstobecheerful.world/wp-json/wp/v2/posts?per_page=12&_embed", defaultCat: "Community" },
-  { name: "The Optimist Daily", url: "https://www.optimistdaily.com/wp-json/wp/v2/posts?per_page=12&_embed", defaultCat: "Science" },
-  { name: "Positive News", url: "https://www.positive.news/wp-json/wp/v2/posts?per_page=12&_embed", defaultCat: "Kindness" }
+  { name: "Good News Network", url: "https://www.goodnewsnetwork.org/wp-json/wp/v2/posts?per_page=15&_embed", defaultCat: "Kindness" },
+  { name: "Reasons to be Cheerful", url: "https://reasonstobecheerful.world/wp-json/wp/v2/posts?per_page=15&_embed", defaultCat: "Community" },
+  { name: "The Optimist Daily", url: "https://www.optimistdaily.com/wp-json/wp/v2/posts?per_page=15&_embed", defaultCat: "Science" },
+  { name: "Positive News", url: "https://www.positive.news/wp-json/wp/v2/posts?per_page=15&_embed", defaultCat: "Kindness" }
 ];
 
-// strictPositive: true artinya wajib punya sinyal kabar baik & bebas kata krisis/tragedi
 const RSS_SOURCES = [
   { name: "Good Good Good", url: "https://www.goodgoodgood.co/articles/rss.xml", defaultCat: "Kindness", strictPositive: false },
   { name: "Nature.com", url: "https://www.nature.com/nature.rss", defaultCat: "Science", strictPositive: true },
@@ -90,6 +89,12 @@ function getTag(block, tag) {
   const regex = new RegExp(`<${tag}[^>]*>([\\s\\S]*?)<\\/${tag}>`, "i");
   const match = block.match(regex);
   return match ? match[1].trim() : "";
+}
+
+function isGoodPhotoUrl(url) {
+  if (!url || !url.startsWith("https://")) return false;
+  if (/(avatar|favicon|pixel|1x1|spacer|gravatar|default-logo|placeholder|sprite)/i.test(url)) return false;
+  return true;
 }
 
 function evaluateStory(title, summary, strictPositive = false) {
@@ -201,38 +206,42 @@ function pickTemplateAndHighlight(title, idx) {
   return { template_style: style, highlight_word: highlightWord };
 }
 
-async function resolveImage(rawBlock, articleUrl, category, seed) {
+async function resolveRealPhoto(rawBlock, articleUrl) {
   const mediaMatch =
     rawBlock.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
     rawBlock.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
     rawBlock.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]+type=["']image\//i) ||
     rawBlock.match(/<img[^>]+src=["']([^"']+)["']/i);
 
-  if (mediaMatch && mediaMatch[1].startsWith("https://") && !/(avatar|favicon|pixel|1x1)/i.test(mediaMatch[1])) {
-    return decodeHtml(mediaMatch[1]);
+  if (mediaMatch) {
+    const u = decodeHtml(mediaMatch[1]);
+    if (isGoodPhotoUrl(u)) return u;
   }
 
   try {
     const res = await fetch(articleUrl, {
       headers: { "User-Agent": "GlimmerBot/1.0" },
-      signal: AbortSignal.timeout(4500)
+      signal: AbortSignal.timeout(5000)
     });
     if (res.ok) {
       const html = await res.text();
       const og =
         html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
-        html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
-      if (og && og[1].startsWith("https://")) return decodeHtml(og[1]);
+        html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i) ||
+        html.match(/<meta[^>]+name=["']twitter:image["'][^>]+content=["']([^"']+)["']/i);
+      if (og) {
+        const u = decodeHtml(og[1]);
+        if (isGoodPhotoUrl(u)) return u;
+      }
     }
   } catch {
-    // Abaikan jika gagal
+    // Abaikan
   }
-
-  return `https://glimmer-feed.vercel.app/api/cover?cat=${encodeURIComponent(category)}&seed=${encodeURIComponent(String(seed))}`;
+  return null;
 }
 
 async function main() {
-  console.log("☀️ Memulai pengambilan cerita baik dari sumber global & jurnal sains...");
+  console.log("☀️ Mengambil berita baik berfoto asli...");
   const candidates = [];
   const rejected = [];
 
@@ -248,19 +257,18 @@ async function main() {
         const title = decodeHtml(post.title?.rendered || "");
         const summary = decodeHtml(post.excerpt?.rendered || "").slice(0, 210);
         const link = post.link;
-        const category = detectCategory(`${title} ${summary}`, src.defaultCat);
         const img =
           post._embedded?.["wp:featuredmedia"]?.[0]?.source_url ||
-          post.jetpack_featured_media_url ||
-          `https://glimmer-feed.vercel.app/api/cover?cat=${encodeURIComponent(category)}&seed=${post.id}`;
+          post.jetpack_featured_media_url;
 
-        if (!title || !link) continue;
+        if (!title || !link || !isGoodPhotoUrl(img)) continue;
         const check = evaluateStory(title, summary, false);
         if (!check.ok) {
           rejected.push({ title, source_name: src.name, reason: check.reason });
           continue;
         }
 
+        const category = detectCategory(`${title} ${summary}`, src.defaultCat);
         const { template_style, highlight_word } = pickTemplateAndHighlight(title, candidates.length);
         candidates.push({
           type: "verified",
@@ -287,10 +295,7 @@ async function main() {
         headers: { "User-Agent": "GlimmerBot/1.0" },
         signal: AbortSignal.timeout(12000)
       });
-      if (!res.ok) {
-        console.warn(`⚠️ Gagal buka ${src.name} (${res.status})`);
-        continue;
-      }
+      if (!res.ok) continue;
       const xml = await res.text();
       const items = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
 
@@ -307,8 +312,10 @@ async function main() {
           continue;
         }
 
+        const img = await resolveRealPhoto(item, link);
+        if (!img) continue; // Wajib punya foto asli!
+
         const category = detectCategory(`${title} ${summary}`, src.defaultCat);
-        const img = await resolveImage(item, link, category, candidates.length);
         const { template_style, highlight_word } = pickTemplateAndHighlight(title, candidates.length);
         const pubDate = getTag(item, "pubDate") || getTag(item, "dc:date");
         const parsedDate = pubDate && !isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : new Date().toISOString();
@@ -332,40 +339,7 @@ async function main() {
     }
   }
 
-  // Batasi iNaturalist maksimal 1 per run agar tidak membanjiri feed
-  try {
-    const res = await fetch(
-      "https://api.inaturalist.org/v1/observations?quality_grade=research&threatened=true&photos=true&per_page=1&order_by=created_at",
-      { signal: AbortSignal.timeout(8000) }
-    );
-    if (res.ok) {
-      const json = await res.json();
-      for (const obs of json.results || []) {
-        const speciesName = obs.taxon?.preferred_common_name || obs.taxon?.name;
-        const photoUrl = obs.photos?.[0]?.url?.replace("square.", "large.");
-        const place = obs.place_guess || "the wild";
-        if (!speciesName || !photoUrl) continue;
-
-        candidates.push({
-          type: "verified",
-          title: `Citizen scientist spots threatened ${speciesName} thriving in ${place.split(",").slice(-1)[0].trim()}`,
-          summary: `Verified wildlife observation logged by ${obs.user?.login || "a volunteer"} on iNaturalist.`,
-          image_url: photoUrl,
-          source_url: `https://www.inaturalist.org/observations/${obs.id}`,
-          source_name: "iNaturalist Public Record",
-          category: "Nature",
-          country: detectCountry(place),
-          template_style: "postcard",
-          highlight_word: speciesName,
-          created_at: obs.created_at || new Date().toISOString()
-        });
-      }
-    }
-  } catch {
-    // Abaikan
-  }
-
-  console.log(`✅ Lolos filter: ${candidates.length} cerita | 🛡️ Ditolak: ${rejected.length}`);
+  console.log(`✅ Lolos filter & punya foto asli: ${candidates.length} | 🛡️ Ditolak: ${rejected.length}`);
 
   let insertedCount = 0;
   for (const story of candidates) {
@@ -385,7 +359,7 @@ async function main() {
     }).catch(() => {});
   }
 
-  console.log(`🎉 Selesai! ${insertedCount} cerita berhasil diproses ke Supabase.`);
+  console.log(`🎉 Selesai! ${insertedCount} cerita berfoto asli diproses ke Supabase.`);
 }
 
 main().catch((err) => {

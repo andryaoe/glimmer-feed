@@ -25,6 +25,33 @@ function getXmlTag(block: string, tag: string) {
   return m ? m[1].trim() : "";
 }
 
+function isGoodPhoto(url?: string | null) {
+  if (!url || !url.startsWith("https://")) return false;
+  if (/(avatar|favicon|pixel|1x1|spacer|gravatar|default-logo|placeholder|sprite)/i.test(url)) return false;
+  return true;
+}
+
+async function resolveOgImageFast(articleUrl: string): Promise<string | null> {
+  try {
+    const res = await fetch(articleUrl, {
+      headers: { "User-Agent": "GlimmerLive/1.0" },
+      signal: AbortSignal.timeout(2500)
+    });
+    if (!res.ok) return null;
+    const html = await res.text();
+    const og =
+      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
+      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
+    if (og) {
+      const u = stripHtml(og[1]);
+      if (isGoodPhoto(u)) return u;
+    }
+  } catch {
+    // Abaikan jika lambat
+  }
+  return null;
+}
+
 function isCleanPositive(title: string, summary: string, strictPositive = false) {
   const t = `${title} ${summary}`.toLowerCase();
   const bad = [
@@ -86,8 +113,7 @@ export async function POST(req: Request) {
     { name: "Nature.com", url: "https://www.nature.com/nature.rss", cat: "Science", strict: true },
     { name: "MIT News", url: "https://news.mit.edu/rss/feed", cat: "Science", strict: true },
     { name: "The Guardian Environment", url: "https://www.theguardian.com/environment/rss", cat: "Nature", strict: true },
-    { name: "The Guardian Science", url: "https://www.theguardian.com/science/rss", cat: "Science", strict: true },
-    { name: "ScienceDaily", url: "https://www.sciencedaily.com/rss/top/science.xml", cat: "Science", strict: true }
+    { name: "The Guardian Science", url: "https://www.theguardian.com/science/rss", cat: "Science", strict: true }
   ];
 
   await Promise.all([
@@ -107,7 +133,7 @@ export async function POST(req: Request) {
             post._embedded?.["wp:featuredmedia"]?.[0]?.source_url ||
             post.jetpack_featured_media_url;
 
-          if (!title || !link || !img || !img.startsWith("http")) continue;
+          if (!title || !link || !isGoodPhoto(img)) continue;
           if (!isCleanPositive(title, summary, false)) continue;
 
           const words = title.split(" ").filter((w: string) => w.length > 4);
@@ -141,48 +167,56 @@ export async function POST(req: Request) {
         if (!res.ok) return;
         const xml = await res.text();
         const items = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
-        items.slice(0, 8).forEach((item, i) => {
-          const title = stripHtml(getXmlTag(item, "title"));
-          const link = stripHtml(getXmlTag(item, "link"));
-          const summary = stripHtml(getXmlTag(item, "description")).slice(0, 210);
-          if (!title || !link.startsWith("http") || !isCleanPositive(title, summary, src.strict)) return;
 
-          const mediaMatch =
-            item.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
-            item.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
-            item.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]+type=["']image\//i) ||
-            item.match(/<img[^>]+src=["']([^"']+)["']/i);
-          const category = detectCategory(`${title} ${summary}`, src.cat);
-          const img =
-            mediaMatch && mediaMatch[1].startsWith("https://")
-              ? stripHtml(mediaMatch[1])
-              : `https://glimmer-feed.vercel.app/api/cover?cat=${encodeURIComponent(category)}&seed=${i + 1}`;
+        await Promise.all(
+          items.slice(0, 6).map(async (item, i) => {
+            const title = stripHtml(getXmlTag(item, "title"));
+            const link = stripHtml(getXmlTag(item, "link"));
+            const summary = stripHtml(getXmlTag(item, "description")).slice(0, 210);
+            if (!title || !link.startsWith("http") || !isCleanPositive(title, summary, src.strict)) return;
 
-          const pubDate = getXmlTag(item, "pubDate") || getXmlTag(item, "dc:date");
-          const createdAt =
-            pubDate && !isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : new Date().toISOString();
+            const mediaMatch =
+              item.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
+              item.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
+              item.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]+type=["']image\//i) ||
+              item.match(/<img[^>]+src=["']([^"']+)["']/i);
 
-          candidates.push({
-            type: "verified",
-            title,
-            summary: summary || `Reported by ${src.name}.`,
-            image_url: img,
-            source_url: link,
-            source_name: src.name,
-            category,
-            country: detectCountry(`${title} ${summary}`),
-            template_style: styles[(candidates.length + i) % styles.length],
-            highlight_word: src.cat === "Science" ? "Breakthrough" : null,
-            created_at: createdAt
-          });
-        });
+            let img: string | null =
+              mediaMatch && isGoodPhoto(stripHtml(mediaMatch[1]))
+                ? stripHtml(mediaMatch[1])
+                : null;
+
+            if (!img) {
+              img = await resolveOgImageFast(link);
+            }
+            if (!img) return; // Hanya simpan yang punya foto asli!
+
+            const category = detectCategory(`${title} ${summary}`, src.cat);
+            const pubDate = getXmlTag(item, "pubDate") || getXmlTag(item, "dc:date");
+            const createdAt =
+              pubDate && !isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : new Date().toISOString();
+
+            candidates.push({
+              type: "verified",
+              title,
+              summary: summary || `Reported by ${src.name}.`,
+              image_url: img,
+              source_url: link,
+              source_name: src.name,
+              category,
+              country: detectCountry(`${title} ${summary}`),
+              template_style: styles[(candidates.length + i) % styles.length],
+              highlight_word: src.cat === "Science" ? "Breakthrough" : null,
+              created_at: createdAt
+            });
+          })
+        );
       } catch {
         // Lanjut
       }
     })
   ]);
 
-  // Spaceflight News API (update tiap jam)
   try {
     const offset = (page - 1) * 6;
     const res = await fetch(`https://api.spaceflightnewsapi.net/v4/articles/?limit=6&offset=${offset}`, {
@@ -191,7 +225,7 @@ export async function POST(req: Request) {
     if (res.ok) {
       const json = await res.json();
       for (const art of json.results || []) {
-        if (!art.title || !art.image_url || !isCleanPositive(art.title, art.summary || "", false)) continue;
+        if (!art.title || !isGoodPhoto(art.image_url) || !isCleanPositive(art.title, art.summary || "", false)) continue;
         candidates.push({
           type: "verified",
           title: art.title,
@@ -204,39 +238,6 @@ export async function POST(req: Request) {
           template_style: "stat",
           highlight_word: "Space & Science",
           created_at: art.published_at || new Date().toISOString()
-        });
-      }
-    }
-  } catch {
-    // Abaikan
-  }
-
-  // Batasi iNaturalist maksimal 1 per sync
-  try {
-    const res = await fetch(
-      "https://api.inaturalist.org/v1/observations?quality_grade=research&threatened=true&photos=true&per_page=1&order_by=created_at",
-      { signal: AbortSignal.timeout(5000) }
-    );
-    if (res.ok) {
-      const json = await res.json();
-      for (const obs of json.results || []) {
-        const name = obs.taxon?.preferred_common_name || obs.taxon?.name;
-        const img = obs.photos?.[0]?.url?.replace("square.", "large.");
-        const place = obs.place_guess || "the wild";
-        if (!name || !img) continue;
-
-        candidates.push({
-          type: "verified",
-          title: `Citizen scientist spots ${name} thriving in ${place.split(",").slice(-1)[0].trim()}`,
-          summary: `Verified wildlife observation logged by ${obs.user?.login || "a volunteer"} on iNaturalist.`,
-          image_url: img,
-          source_url: `https://www.inaturalist.org/observations/${obs.id}`,
-          source_name: "iNaturalist Live",
-          category: "Nature",
-          country: detectCountry(place),
-          template_style: "postcard",
-          highlight_word: name,
-          created_at: obs.created_at || new Date().toISOString()
         });
       }
     }

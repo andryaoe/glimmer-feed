@@ -211,7 +211,7 @@ export default function FeedView({
                   setActiveIndex(0);
                   if (scrollRef.current) scrollRef.current.scrollTop = 0;
                 }}
-                className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold transition ${
+                className={`whitespace-nowrap px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-semibold transition ${
                   filterType === "all" ? "bg-white text-neutral-950" : "text-neutral-300 hover:text-white"
                 }`}
               >
@@ -224,7 +224,7 @@ export default function FeedView({
                   setActiveIndex(0);
                   if (scrollRef.current) scrollRef.current.scrollTop = 0;
                 }}
-                className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold inline-flex items-center gap-1 transition ${
+                className={`whitespace-nowrap px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-semibold inline-flex items-center gap-1 transition ${
                   filterType === "sunrise" ? "bg-amber-300 text-neutral-950" : "text-amber-200 hover:text-white"
                 }`}
               >
@@ -237,7 +237,7 @@ export default function FeedView({
                   setActiveIndex(0);
                   if (scrollRef.current) scrollRef.current.scrollTop = 0;
                 }}
-                className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold transition ${
+                className={`whitespace-nowrap px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-semibold transition ${
                   filterType === "verified" ? "bg-white text-neutral-950" : "text-neutral-300 hover:text-white"
                 }`}
               >
@@ -250,7 +250,7 @@ export default function FeedView({
                   setActiveIndex(0);
                   if (scrollRef.current) scrollRef.current.scrollTop = 0;
                 }}
-                className={`px-2.5 sm:px-3 py-1 rounded-full text-[11px] sm:text-xs font-semibold transition ${
+                className={`whitespace-nowrap px-2 sm:px-3 py-1 rounded-full text-[10px] sm:text-xs font-semibold transition ${
                   filterType === "community" ? "bg-white text-neutral-950" : "text-neutral-300 hover:text-white"
                 }`}
               >
