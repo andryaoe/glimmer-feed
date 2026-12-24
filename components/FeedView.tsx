@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useRef, useState } from "react";
-import { ChevronUp, ChevronDown, Sun, RefreshCw, Shuffle, ArrowDown } from "lucide-react";
+import { ChevronUp, ChevronDown, Sun, RefreshCw, Shuffle, ArrowDown, Check } from "lucide-react";
 import type { Story, WhisperItem } from "@/types/story";
 import AppShell from "./AppShell";
 import StorySlide from "./StorySlide";
@@ -9,7 +9,7 @@ import WhisperSlide from "./WhisperSlide";
 import AmbientAudio from "./AmbientAudio";
 import CommentDrawer from "./CommentDrawer";
 import RippleDrawer from "./RippleDrawer";
-import { playSwipeSfx } from "@/lib/sound-fx";
+import { playSwipeSfx, playSuccessSfx } from "@/lib/sound-fx";
 import { getSeenIds, markStorySeen } from "@/lib/anon-passport";
 import { getSunriseSummary, sortStoriesBySunrise } from "@/lib/sunrise";
 import { feedCache } from "@/lib/feed-cache";
@@ -43,8 +43,10 @@ export default function FeedView({
   const [syncing, setSyncing] = useState(false);
   const [pageNum, setPageNum] = useState(1);
   const [hydrated, setHydrated] = useState(false);
+  const [refreshBanner, setRefreshBanner] = useState<string>("");
 
   const [pullDistance, setPullDistance] = useState(0);
+  const pullRef = useRef(0);
   const touchStartYRef = useRef<number | null>(null);
 
   const [commentStory, setCommentStory] = useState<Story | null>(null);
@@ -77,7 +79,6 @@ export default function FeedView({
 
   const activeEntry = feedEntries[activeIndex];
 
-  // Pulihkan urutan feed hasil pull-to-refresh/shuffle/scroll saat kembali dari tab lain
   useEffect(() => {
     if (feedCache.stories.length > 0) {
       setStories(feedCache.stories);
@@ -102,11 +103,11 @@ export default function FeedView({
 
     if (!feedCache.hasSyncedOnce) {
       feedCache.hasSyncedOnce = true;
-      syncLiveStories(1, "append");
+      // Sync awal di latar belakang: berita benar-benar baru ditaruh di atas jika masih di slide 0
+      syncLiveStories(1, "fresh_top", false);
     }
   }, []);
 
-  // Simpan selalu perubahan feed ke memori sesi klien
   useEffect(() => {
     if (!hydrated) return;
     feedCache.stories = stories;
@@ -121,16 +122,23 @@ export default function FeedView({
     if (activeEntry?.kind === "story") {
       markStorySeen(activeEntry.data.id);
     }
+    // Saat tarik jari dari bawah ke atas mendekati akhir list, tambah halaman berikutnya di BAWAH
     if (feedEntries.length > 5 && activeIndex >= feedEntries.length - 4 && !syncing) {
       const nextPage = pageNum >= 5 ? 1 : pageNum + 1;
       setPageNum(nextPage);
-      syncLiveStories(nextPage, "append");
+      syncLiveStories(nextPage, "append", false);
     }
   }, [hydrated, activeIndex, activeEntry?.key]);
 
-  async function syncLiveStories(targetPage = 1, mode: "append" | "prepend" = "append") {
+  async function syncLiveStories(
+    targetPage = 1,
+    mode: "append" | "fresh_top" = "append",
+    userTriggered = false
+  ) {
     if (syncing) return;
     setSyncing(true);
+    if (userTriggered) setRefreshBanner("Refreshing fresh stories...");
+
     try {
       const [storyRes, whisperRes] = await Promise.all([
         fetch(`/api/live-sync?page=${targetPage}`, { method: "POST", cache: "no-store" }),
@@ -146,9 +154,19 @@ export default function FeedView({
             const brandNew = (json.stories as Story[]).filter(
               (s) => !existingIds.has(s.id) && (!s.source_url || !existingUrls.has(s.source_url))
             );
-            if (mode === "prepend") {
-              if (brandNew.length > 0) return prioritizeUnseen([...brandNew, ...prev]); const rotated = prev.length > 3 ? [...prev.slice(3), ...prev.slice(0, 3)] : prev; return prioritizeUnseen(rotated);
+
+            if (mode === "fresh_top") {
+              if (brandNew.length > 0) {
+                return [...brandNew, ...prev];
+              }
+              if (userTriggered && prev.length > 3) {
+                // Jika user sengaja tarik-refresh dan belum ada artikel baru dari penerbit, putar 3 cerita teratas ke belakang agar slide atas langsung berubah segar
+                const rotated = [...prev.slice(3), ...prev.slice(0, 3)];
+                return prioritizeUnseen(rotated);
+              }
+              return prev;
             }
+
             if (brandNew.length === 0) return prev;
             return [...prev, ...brandNew];
           });
@@ -166,52 +184,64 @@ export default function FeedView({
           });
         }
       }
+
+      if (userTriggered) {
+        playSuccessSfx();
+        setRefreshBanner("Feed updated!");
+        setTimeout(() => setRefreshBanner(""), 2200);
+      }
     } catch {
-      // Abaikan jika gagal
+      if (userTriggered) setRefreshBanner("");
     }
     setSyncing(false);
   }
 
   useEffect(() => {
     const timer = setInterval(() => {
-      syncLiveStories(1, "append");
+      syncLiveStories(1, "append", false);
     }, 120000);
     return () => clearInterval(timer);
   }, []);
 
   function handleTouchStart(e: React.TouchEvent) {
     const el = scrollRef.current;
-    if (!el || el.scrollTop > 4) {
+    if (!el || el.scrollTop > 8) {
       touchStartYRef.current = null;
       return;
     }
     touchStartYRef.current = e.touches[0].clientY;
+    pullRef.current = 0;
   }
 
   function handleTouchMove(e: React.TouchEvent) {
     if (touchStartYRef.current === null) return;
     const el = scrollRef.current;
-    if (!el || el.scrollTop > 4) {
+    if (!el || el.scrollTop > 8) {
       touchStartYRef.current = null;
+      pullRef.current = 0;
       setPullDistance(0);
       return;
     }
     const deltaY = e.touches[0].clientY - touchStartYRef.current;
-    if (deltaY > 10) {
-      setPullDistance(Math.min(90, deltaY * 0.6));
+    if (deltaY > 8) {
+      const dist = Math.min(80, Math.round(deltaY * 0.72));
+      pullRef.current = dist;
+      setPullDistance(dist);
     } else {
+      pullRef.current = 0;
       setPullDistance(0);
     }
   }
 
-  function handleTouchEnd() {
-    if (pullDistance >= 55 && !syncing) {
-      playSwipeSfx();
+  function finishPull() {
+    if (pullRef.current >= 36 && !syncing) {
       const next = pageNum >= 5 ? 1 : pageNum + 1;
       setPageNum(next);
-      syncLiveStories(next, "prepend");
+      setActiveIndex(0);
+      syncLiveStories(next, "fresh_top", true);
     }
     touchStartYRef.current = null;
+    pullRef.current = 0;
     setPullDistance(0);
   }
 
@@ -272,14 +302,36 @@ export default function FeedView({
   return (
     <AppShell rejectedCount={rejectedCount} onStoryCreated={handleStoryCreated}>
       <div className="relative w-full h-full overflow-hidden">
-        {pullDistance > 12 && (
+        {/* Indikator Pull-to-Refresh */}
+        {(pullDistance > 8 || refreshBanner) && (
           <div
-            className="absolute top-16 left-0 right-0 z-40 flex justify-center pointer-events-none transition-transform"
-            style={{ transform: `translateY(${Math.min(40, pullDistance * 0.45)}px)` }}
+            className="absolute top-14 md:top-16 left-0 right-0 z-40 flex justify-center pointer-events-none transition-transform duration-100"
+            style={{
+              transform: `translateY(${pullDistance > 8 ? Math.min(34, pullDistance * 0.4) : 8}px)`
+            }}
           >
-            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-300 text-neutral-950 font-bold text-xs px-4 py-1.5 shadow-lg">
-              <ArrowDown className={`w-3.5 h-3.5 ${pullDistance >= 55 ? "rotate-180" : ""} transition-transform`} />
-              <span>{pullDistance >= 55 ? "Release to refresh feed" : "Pull down to refresh"}</span>
+            <div className="inline-flex items-center gap-1.5 rounded-full bg-amber-300 text-neutral-950 font-bold text-xs px-4 py-1.5 shadow-xl">
+              {refreshBanner ? (
+                <>
+                  {syncing ? (
+                    <RefreshCw className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <Check className="w-3.5 h-3.5" />
+                  )}
+                  <span>{refreshBanner}</span>
+                </>
+              ) : (
+                <>
+                  <ArrowDown
+                    className={`w-3.5 h-3.5 transition-transform ${
+                      pullDistance >= 36 ? "rotate-180" : ""
+                    }`}
+                  />
+                  <span>
+                    {pullDistance >= 36 ? "Release to refresh" : "Pull down to refresh"}
+                  </span>
+                </>
+              )}
             </div>
           </div>
         )}
@@ -362,8 +414,9 @@ export default function FeedView({
                 onClick={() => {
                   const next = pageNum >= 5 ? 1 : pageNum + 1;
                   setPageNum(next);
-                  syncLiveStories(next, "prepend");
+                  setActiveIndex(0);
                   if (scrollRef.current) scrollRef.current.scrollTo({ top: 0, behavior: "smooth" });
+                  syncLiveStories(next, "fresh_top", true);
                 }}
                 disabled={syncing}
                 title="Refresh feed"
@@ -394,7 +447,9 @@ export default function FeedView({
           onScroll={handleScroll}
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
-          onTouchEnd={handleTouchEnd}
+          onTouchEnd={finishPull}
+          onTouchCancel={finishPull}
+          style={{ overscrollBehaviorY: "contain" }}
           className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
         >
           {feedEntries.length === 0 ? (
@@ -460,7 +515,7 @@ export default function FeedView({
                     Shuffle Feed
                   </button>
                   <button
-                    onClick={() => syncLiveStories(pageNum >= 5 ? 1 : pageNum + 1, "append")}
+                    onClick={() => syncLiveStories(pageNum >= 5 ? 1 : pageNum + 1, "append", true)}
                     className="rounded-full bg-amber-300 text-neutral-950 px-5 py-2 text-xs font-bold hover:brightness-105 transition"
                   >
                     {syncing ? "Syncing..." : "Load More Live"}
