@@ -4,6 +4,8 @@ import { interleaveStories } from "@/lib/mix-stories";
 import { attachRealCounts } from "@/lib/enrich-counts";
 import type { Story } from "@/types/story";
 
+export const dynamic = "force-dynamic";
+
 function stripHtml(str = "") {
   return str
     .replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, "$1")
@@ -29,27 +31,6 @@ function isGoodPhoto(url?: string | null) {
   if (!url || !url.startsWith("https://")) return false;
   if (/(avatar|favicon|pixel|1x1|spacer|gravatar|default-logo|placeholder|sprite)/i.test(url)) return false;
   return true;
-}
-
-async function resolveOgImageFast(articleUrl: string): Promise<string | null> {
-  try {
-    const res = await fetch(articleUrl, {
-      headers: { "User-Agent": "GlimmerLive/1.0" },
-      signal: AbortSignal.timeout(2500)
-    });
-    if (!res.ok) return null;
-    const html = await res.text();
-    const og =
-      html.match(/<meta[^>]+property=["']og:image["'][^>]+content=["']([^"']+)["']/i) ||
-      html.match(/<meta[^>]+content=["']([^"']+)["'][^>]+property=["']og:image["']/i);
-    if (og) {
-      const u = stripHtml(og[1]);
-      if (isGoodPhoto(u)) return u;
-    }
-  } catch {
-    // Abaikan jika lambat
-  }
-  return null;
 }
 
 function isCleanPositive(title: string, summary: string, strictPositive = false) {
@@ -98,30 +79,28 @@ function detectCategory(text: string, fallback: string) {
 export async function POST(req: Request) {
   const { searchParams } = new URL(req.url);
   const page = Math.max(1, Math.min(5, Number(searchParams.get("page") || "1")));
-  const candidates: Array<Record<string, unknown>> = [];
+  const candidateMap = new Map<string, Record<string, unknown>>();
   const styles = ["highlight", "editorial", "postcard", "stat"] as const;
 
   const wpSources = [
-    { name: "Good News Network", url: `https://www.goodnewsnetwork.org/wp-json/wp/v2/posts?per_page=8&page=${page}&_embed`, cat: "Kindness" },
-    { name: "Reasons to be Cheerful", url: `https://reasonstobecheerful.world/wp-json/wp/v2/posts?per_page=8&page=${page}&_embed`, cat: "Community" },
-    { name: "The Optimist Daily", url: `https://www.optimistdaily.com/wp-json/wp/v2/posts?per_page=8&page=${page}&_embed`, cat: "Science" },
-    { name: "Positive News", url: `https://www.positive.news/wp-json/wp/v2/posts?per_page=8&page=${page}&_embed`, cat: "Kindness" }
+    { name: "Good News Network", url: `https://www.goodnewsnetwork.org/wp-json/wp/v2/posts?per_page=6&page=${page}&_embed`, cat: "Kindness" },
+    { name: "Reasons to be Cheerful", url: `https://reasonstobecheerful.world/wp-json/wp/v2/posts?per_page=6&page=${page}&_embed`, cat: "Community" },
+    { name: "Positive News", url: `https://www.positive.news/wp-json/wp/v2/posts?per_page=6&page=${page}&_embed`, cat: "Kindness" }
   ];
 
-  const rssSources = [
+  const fastRss = [
     { name: "Good Good Good", url: "https://www.goodgoodgood.co/articles/rss.xml", cat: "Kindness", strict: false },
-    { name: "Nature.com", url: "https://www.nature.com/nature.rss", cat: "Science", strict: true },
-    { name: "MIT News", url: "https://news.mit.edu/rss/feed", cat: "Science", strict: true },
     { name: "The Guardian Environment", url: "https://www.theguardian.com/environment/rss", cat: "Nature", strict: true },
     { name: "The Guardian Science", url: "https://www.theguardian.com/science/rss", cat: "Science", strict: true }
   ];
 
+  // Semua request paralel dengan batas keras 3.2 detik agar Vercel tidak pernah 504!
   await Promise.all([
     ...wpSources.map(async (src) => {
       try {
         const res = await fetch(src.url, {
           headers: { "User-Agent": "GlimmerLive/1.0" },
-          signal: AbortSignal.timeout(8000)
+          signal: AbortSignal.timeout(3200)
         });
         if (!res.ok) return;
         const posts = await res.json();
@@ -140,7 +119,7 @@ export async function POST(req: Request) {
           const highlightWord =
             words.length > 0 ? words[Math.floor(words.length / 2)].replace(/[.,!?]/g, "") : null;
 
-          candidates.push({
+          candidateMap.set(link, {
             type: "verified",
             title,
             summary,
@@ -149,113 +128,103 @@ export async function POST(req: Request) {
             source_name: src.name,
             category: detectCategory(`${title} ${summary}`, src.cat),
             country: detectCountry(`${title} ${summary}`),
-            template_style: styles[candidates.length % styles.length],
+            template_style: styles[candidateMap.size % styles.length],
             highlight_word: highlightWord,
             created_at: post.date_gmt ? new Date(post.date_gmt + "Z").toISOString() : new Date().toISOString()
           });
         }
       } catch {
-        // Lanjut
+        // Lewati jika lambat
       }
     }),
-    ...rssSources.map(async (src) => {
+    ...fastRss.map(async (src) => {
       try {
         const res = await fetch(src.url, {
           headers: { "User-Agent": "GlimmerLive/1.0" },
-          signal: AbortSignal.timeout(7000)
+          signal: AbortSignal.timeout(3200)
         });
         if (!res.ok) return;
         const xml = await res.text();
         const items = xml.match(/<item[\s\S]*?<\/item>/gi) || [];
 
-        await Promise.all(
-          items.slice(0, 6).map(async (item, i) => {
-            const title = stripHtml(getXmlTag(item, "title"));
-            const link = stripHtml(getXmlTag(item, "link"));
-            const summary = stripHtml(getXmlTag(item, "description")).slice(0, 210);
-            if (!title || !link.startsWith("http") || !isCleanPositive(title, summary, src.strict)) return;
+        items.slice(0, 6).forEach((item, i) => {
+          const title = stripHtml(getXmlTag(item, "title"));
+          const link = stripHtml(getXmlTag(item, "link"));
+          const summary = stripHtml(getXmlTag(item, "description")).slice(0, 210);
+          if (!title || !link.startsWith("http") || !isCleanPositive(title, summary, src.strict)) return;
 
-            const mediaMatch =
-              item.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
-              item.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
-              item.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]+type=["']image\//i) ||
-              item.match(/<img[^>]+src=["']([^"']+)["']/i);
+          const mediaMatch =
+            item.match(/<media:content[^>]+url=["']([^"']+)["']/i) ||
+            item.match(/<media:thumbnail[^>]+url=["']([^"']+)["']/i) ||
+            item.match(/<enclosure[^>]+url=["']([^"']+)["'][^>]+type=["']image\//i) ||
+            item.match(/<img[^>]+src=["']([^"']+)["']/i);
+          const img = mediaMatch ? stripHtml(mediaMatch[1]) : null;
+          if (!isGoodPhoto(img)) return;
 
-            let img: string | null =
-              mediaMatch && isGoodPhoto(stripHtml(mediaMatch[1]))
-                ? stripHtml(mediaMatch[1])
-                : null;
+          const category = detectCategory(`${title} ${summary}`, src.cat);
+          const pubDate = getXmlTag(item, "pubDate") || getXmlTag(item, "dc:date");
+          const createdAt =
+            pubDate && !isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : new Date().toISOString();
 
-            if (!img) {
-              img = await resolveOgImageFast(link);
-            }
-            if (!img) return; // Hanya simpan yang punya foto asli!
-
-            const category = detectCategory(`${title} ${summary}`, src.cat);
-            const pubDate = getXmlTag(item, "pubDate") || getXmlTag(item, "dc:date");
-            const createdAt =
-              pubDate && !isNaN(Date.parse(pubDate)) ? new Date(pubDate).toISOString() : new Date().toISOString();
-
-            candidates.push({
-              type: "verified",
-              title,
-              summary: summary || `Reported by ${src.name}.`,
-              image_url: img,
-              source_url: link,
-              source_name: src.name,
-              category,
-              country: detectCountry(`${title} ${summary}`),
-              template_style: styles[(candidates.length + i) % styles.length],
-              highlight_word: src.cat === "Science" ? "Breakthrough" : null,
-              created_at: createdAt
-            });
-          })
-        );
+          candidateMap.set(link, {
+            type: "verified",
+            title,
+            summary: summary || `Reported by ${src.name}.`,
+            image_url: img,
+            source_url: link,
+            source_name: src.name,
+            category,
+            country: detectCountry(`${title} ${summary}`),
+            template_style: styles[(candidateMap.size + i) % styles.length],
+            highlight_word: src.cat === "Science" ? "Breakthrough" : null,
+            created_at: createdAt
+          });
+        });
       } catch {
-        // Lanjut
+        // Lewati jika lambat
       }
-    })
+    }),
+    (async () => {
+      try {
+        const offset = (page - 1) * 6;
+        const res = await fetch(`https://api.spaceflightnewsapi.net/v4/articles/?limit=6&offset=${offset}`, {
+          signal: AbortSignal.timeout(3000)
+        });
+        if (!res.ok) return;
+        const json = await res.json();
+        for (const art of json.results || []) {
+          if (!art.title || !isGoodPhoto(art.image_url) || !isCleanPositive(art.title, art.summary || "", false)) continue;
+          candidateMap.set(art.url, {
+            type: "verified",
+            title: art.title,
+            summary: (art.summary || "").slice(0, 210),
+            image_url: art.image_url,
+            source_url: art.url,
+            source_name: art.news_site || "Space Science",
+            category: "Science",
+            country: detectCountry(`${art.title} ${art.summary || ""}`),
+            template_style: "stat",
+            highlight_word: "Space & Science",
+            created_at: art.published_at || new Date().toISOString()
+          });
+        }
+      } catch {
+        // Lewati jika lambat
+      }
+    })()
   ]);
 
-  try {
-    const offset = (page - 1) * 6;
-    const res = await fetch(`https://api.spaceflightnewsapi.net/v4/articles/?limit=6&offset=${offset}`, {
-      signal: AbortSignal.timeout(6000)
-    });
-    if (res.ok) {
-      const json = await res.json();
-      for (const art of json.results || []) {
-        if (!art.title || !isGoodPhoto(art.image_url) || !isCleanPositive(art.title, art.summary || "", false)) continue;
-        candidates.push({
-          type: "verified",
-          title: art.title,
-          summary: (art.summary || "").slice(0, 210),
-          image_url: art.image_url,
-          source_url: art.url,
-          source_name: art.news_site || "Space Science",
-          category: "Science",
-          country: detectCountry(`${art.title} ${art.summary || ""}`),
-          template_style: "stat",
-          highlight_word: "Space & Science",
-          created_at: art.published_at || new Date().toISOString()
-        });
-      }
-    }
-  } catch {
-    // Abaikan
-  }
-
+  const candidates = Array.from(candidateMap.values());
   const supabase = getServerSupabase();
   const hasSecret = Boolean(
     process.env.SUPABASE_SERVICE_ROLE_KEY || process.env.SUPABASE_SECRET_KEY
   );
 
+  // Batch upsert 1x query (jauh lebih cepat dari 60x query!)
   if (hasSecret && candidates.length > 0) {
-    for (const item of candidates) {
-      await supabase
-        .from("stories")
-        .upsert(item, { onConflict: "source_url", ignoreDuplicates: true });
-    }
+    await supabase
+      .from("stories")
+      .upsert(candidates, { onConflict: "source_url", ignoreDuplicates: true });
   }
 
   const { data: freshDbStories } = await supabase
@@ -267,8 +236,11 @@ export async function POST(req: Request) {
 
   const enriched = await attachRealCounts(supabase, (freshDbStories as Story[]) || []);
 
-  return NextResponse.json({
-    synced: candidates.length,
-    stories: interleaveStories(enriched)
-  });
+  return NextResponse.json(
+    {
+      synced: candidates.length,
+      stories: interleaveStories(enriched)
+    },
+    { headers: { "Cache-Control": "no-store" } }
+  );
 }

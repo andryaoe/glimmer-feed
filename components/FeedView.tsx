@@ -147,7 +147,7 @@ export default function FeedView({
               (s) => !existingIds.has(s.id) && (!s.source_url || !existingUrls.has(s.source_url))
             );
             if (mode === "prepend") {
-              return prioritizeUnseen([...brandNew, ...prev]);
+              if (brandNew.length > 0) return prioritizeUnseen([...brandNew, ...prev]); const rotated = prev.length > 3 ? [...prev.slice(3), ...prev.slice(0, 3)] : prev; return prioritizeUnseen(rotated);
             }
             if (brandNew.length === 0) return prev;
             return [...prev, ...brandNew];
