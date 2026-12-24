@@ -10,7 +10,7 @@ import AmbientAudio from "./AmbientAudio";
 import CommentDrawer from "./CommentDrawer";
 import RippleDrawer from "./RippleDrawer";
 import { playSwipeSfx, playSuccessSfx } from "@/lib/sound-fx";
-import { getSeenIds, markStorySeen } from "@/lib/anon-passport";
+import { markStorySeen } from "@/lib/anon-passport";
 import { getSunriseSummary, sortStoriesBySunrise } from "@/lib/sunrise";
 import { feedCache } from "@/lib/feed-cache";
 
@@ -23,13 +23,6 @@ interface FeedViewProps {
 type FeedEntry =
   | { kind: "story"; key: string; data: Story }
   | { kind: "whisper"; key: string; data: WhisperItem };
-
-function prioritizeUnseen(list: Story[]): Story[] {
-  const seen = new Set(getSeenIds());
-  const unseen = list.filter((s) => !seen.has(s.id));
-  const alreadySeen = list.filter((s) => seen.has(s.id));
-  return [...unseen, ...alreadySeen];
-}
 
 export default function FeedView({
   initialStories,
@@ -46,9 +39,10 @@ export default function FeedView({
   const [refreshBanner, setRefreshBanner] = useState<string>("");
 
   const syncingRef = useRef(false);
+  const activeIndexRef = useRef(0);
+  const pageNumRef = useRef(1);
   const [pullDistance, setPullDistance] = useState(0);
   const pullRef = useRef(0);
-  const touchStartYRef = useRef<number | null>(null);
 
   const [commentStory, setCommentStory] = useState<Story | null>(null);
   const [rippleStory, setRippleStory] = useState<Story | null>(null);
@@ -81,6 +75,14 @@ export default function FeedView({
   const activeEntry = feedEntries[activeIndex];
 
   useEffect(() => {
+    activeIndexRef.current = activeIndex;
+  }, [activeIndex]);
+
+  useEffect(() => {
+    pageNumRef.current = pageNum;
+  }, [pageNum]);
+
+  useEffect(() => {
     if (feedCache.stories.length > 0) {
       setStories(feedCache.stories);
       if (feedCache.whispers.length > 0) setWhispers(feedCache.whispers);
@@ -95,16 +97,15 @@ export default function FeedView({
         }
       });
     } else {
-      const ordered = prioritizeUnseen(initialStories);
-      setStories(ordered);
-      feedCache.stories = ordered;
+      setStories(initialStories);
+      feedCache.stories = initialStories;
       feedCache.whispers = initialWhispers;
     }
     setHydrated(true);
 
     if (!feedCache.hasSyncedOnce) {
       feedCache.hasSyncedOnce = true;
-      syncLiveStories(1, "fresh_top", false);
+      syncLiveStories(1, "sync_match", false);
     }
   }, []);
 
@@ -117,7 +118,6 @@ export default function FeedView({
     feedCache.pageNum = pageNum;
   }, [hydrated, stories, whispers, filterType, activeIndex, pageNum]);
 
-  // Hanya catat cerita yang sudah dibaca (tanpa auto-loop sync saat di akhir feed!)
   useEffect(() => {
     if (!hydrated) return;
     if (activeEntry?.kind === "story") {
@@ -125,9 +125,71 @@ export default function FeedView({
     }
   }, [hydrated, activeIndex, activeEntry?.key]);
 
+  // Listener touch native non-passive agar Pull-to-Refresh bekerja 100% di Android Chrome
+  useEffect(() => {
+    const el = scrollRef.current;
+    if (!el) return;
+
+    let startY: number | null = null;
+
+    function onTouchStart(e: TouchEvent) {
+      if (!el || el.scrollTop > 5 || e.touches.length !== 1) {
+        startY = null;
+        return;
+      }
+      startY = e.touches[0].clientY;
+      pullRef.current = 0;
+    }
+
+    function onTouchMove(e: TouchEvent) {
+      if (startY === null || !el) return;
+      if (el.scrollTop > 5) {
+        startY = null;
+        pullRef.current = 0;
+        setPullDistance(0);
+        return;
+      }
+      const deltaY = e.touches[0].clientY - startY;
+      if (deltaY > 12) {
+        if (e.cancelable) e.preventDefault();
+        const dist = Math.min(90, Math.round(deltaY * 0.75));
+        pullRef.current = dist;
+        setPullDistance(dist);
+      } else {
+        pullRef.current = 0;
+        setPullDistance(0);
+      }
+    }
+
+    function onTouchEnd() {
+      if (pullRef.current >= 36 && !syncingRef.current) {
+        const next = pageNumRef.current >= 5 ? 1 : pageNumRef.current + 1;
+        pageNumRef.current = next;
+        setPageNum(next);
+        setActiveIndex(0);
+        syncLiveStories(next, "fresh_top", true);
+      }
+      startY = null;
+      pullRef.current = 0;
+      setPullDistance(0);
+    }
+
+    el.addEventListener("touchstart", onTouchStart, { passive: true });
+    el.addEventListener("touchmove", onTouchMove, { passive: false });
+    el.addEventListener("touchend", onTouchEnd, { passive: true });
+    el.addEventListener("touchcancel", onTouchEnd, { passive: true });
+
+    return () => {
+      el.removeEventListener("touchstart", onTouchStart);
+      el.removeEventListener("touchmove", onTouchMove);
+      el.removeEventListener("touchend", onTouchEnd);
+      el.removeEventListener("touchcancel", onTouchEnd);
+    };
+  }, []);
+
   async function syncLiveStories(
     targetPage = 1,
-    mode: "append" | "fresh_top" = "append",
+    mode: "sync_match" | "fresh_top" | "append" = "sync_match",
     userTriggered = false
   ) {
     if (syncingRef.current) return;
@@ -145,25 +207,27 @@ export default function FeedView({
       if (storyRes.ok) {
         const json = await storyRes.json();
         if (Array.isArray(json.stories) && json.stories.length > 0) {
+          const freshList = json.stories as Story[];
           setStories((prev) => {
             const existingIds = new Set(prev.map((p) => p.id));
-            const existingUrls = new Set(prev.map((p) => p.source_url).filter(Boolean));
-            const brandNew = (json.stories as Story[]).filter(
-              (s) => !existingIds.has(s.id) && (!s.source_url || !existingUrls.has(s.source_url))
-            );
+            const brandNew = freshList.filter((s) => !existingIds.has(s.id));
             addedCount = brandNew.length;
 
-            if (mode === "fresh_top") {
-              if (brandNew.length > 0) return [...brandNew, ...prev];
-              if (userTriggered && prev.length > 3) {
-                const rotated = [...prev.slice(3), ...prev.slice(0, 3)];
-                return prioritizeUnseen(rotated);
-              }
-              return prev;
+            // Jika masih di atas (index 0) atau mode sync_match, samakan urutan penuh dengan Explore!
+            if (mode === "sync_match") {
+              if (activeIndexRef.current === 0) return freshList;
+              return brandNew.length > 0 ? [...prev, ...brandNew] : prev;
             }
 
-            if (brandNew.length === 0) return prev;
-            return [...prev, ...brandNew];
+            if (mode === "fresh_top") {
+              if (brandNew.length > 0) return freshList;
+              if (userTriggered && prev.length > 5) {
+                return [...prev.slice(5), ...prev.slice(0, 5)];
+              }
+              return freshList;
+            }
+
+            return brandNew.length > 0 ? [...prev, ...brandNew] : prev;
           });
         }
       }
@@ -182,7 +246,7 @@ export default function FeedView({
 
       if (userTriggered) {
         playSuccessSfx();
-        setRefreshBanner(addedCount > 0 ? `Loaded ${addedCount} new stories!` : "Feed updated!");
+        setRefreshBanner(addedCount > 0 ? `Loaded ${addedCount} new stories!` : "Feed refreshed!");
         setTimeout(() => setRefreshBanner(""), 2200);
       }
     } catch {
@@ -192,59 +256,9 @@ export default function FeedView({
       setSyncing(false);
     }
 
-    // Jika user klik "Load More Live" di akhir feed tapi tidak ada item baru, langsung shuffle & kembali ke atas
     if (mode === "append" && userTriggered && addedCount === 0) {
       shuffleFeed();
     }
-  }
-
-  useEffect(() => {
-    const timer = setInterval(() => {
-      syncLiveStories(1, "append", false);
-    }, 180000);
-    return () => clearInterval(timer);
-  }, []);
-
-  function handleTouchStart(e: React.TouchEvent) {
-    const el = scrollRef.current;
-    if (!el || el.scrollTop > 8) {
-      touchStartYRef.current = null;
-      return;
-    }
-    touchStartYRef.current = e.touches[0].clientY;
-    pullRef.current = 0;
-  }
-
-  function handleTouchMove(e: React.TouchEvent) {
-    if (touchStartYRef.current === null) return;
-    const el = scrollRef.current;
-    if (!el || el.scrollTop > 8) {
-      touchStartYRef.current = null;
-      pullRef.current = 0;
-      setPullDistance(0);
-      return;
-    }
-    const deltaY = e.touches[0].clientY - touchStartYRef.current;
-    if (deltaY > 8) {
-      const dist = Math.min(80, Math.round(deltaY * 0.72));
-      pullRef.current = dist;
-      setPullDistance(dist);
-    } else {
-      pullRef.current = 0;
-      setPullDistance(0);
-    }
-  }
-
-  function finishPull() {
-    if (pullRef.current >= 36 && !syncingRef.current) {
-      const next = pageNum >= 5 ? 1 : pageNum + 1;
-      setPageNum(next);
-      setActiveIndex(0);
-      syncLiveStories(next, "fresh_top", true);
-    }
-    touchStartYRef.current = null;
-    pullRef.current = 0;
-    setPullDistance(0);
   }
 
   function shuffleFeed() {
@@ -446,10 +460,6 @@ export default function FeedView({
         <div
           ref={scrollRef}
           onScroll={handleScroll}
-          onTouchStart={handleTouchStart}
-          onTouchMove={handleTouchMove}
-          onTouchEnd={finishPull}
-          onTouchCancel={finishPull}
           style={{ overscrollBehaviorY: "contain" }}
           className="w-full h-full overflow-y-scroll snap-y snap-mandatory no-scrollbar"
         >
