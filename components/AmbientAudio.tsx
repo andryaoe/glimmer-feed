@@ -4,42 +4,144 @@ import { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
 import { setSfxMuted } from "@/lib/sound-fx";
 
+function buildSeamlessLoopBuffer(
+  ctx: AudioContext,
+  orig: AudioBuffer
+): AudioBuffer {
+  const fadeSamples = Math.min(
+    Math.floor(orig.sampleRate * 1.5),
+    Math.floor(orig.length / 3)
+  );
+  const outLen = orig.length - fadeSamples;
+  if (outLen <= 0 || fadeSamples <= 0) return orig;
+
+  const seamless = ctx.createBuffer(
+    orig.numberOfChannels,
+    outLen,
+    orig.sampleRate
+  );
+
+  for (let ch = 0; ch < orig.numberOfChannels; ch++) {
+    const src = orig.getChannelData(ch);
+    const dst = seamless.getChannelData(ch);
+
+    for (let i = 0; i < outLen; i++) {
+      if (i < fadeSamples) {
+        const t = i / fadeSamples;
+        const fadeIn = Math.sin(t * Math.PI * 0.5);
+        const fadeOut = Math.cos(t * Math.PI * 0.5);
+        dst[i] = src[i] * fadeIn + src[outLen + i] * fadeOut;
+      } else {
+        dst[i] = src[i];
+      }
+    }
+  }
+
+  return seamless;
+}
+
 export default function AmbientAudio({ compact = false }: { compact?: boolean }) {
   const [playing, setPlaying] = useState(false);
-  const audioRef = useRef<HTMLAudioElement | null>(null);
+  const playingRef = useRef(false);
+  const ctxRef = useRef<AudioContext | null>(null);
+  const bufferRef = useRef<AudioBuffer | null>(null);
+  const sourceRef = useRef<AudioBufferSourceNode | null>(null);
+  const gainRef = useRef<GainNode | null>(null);
+  const fallbackAudioRef = useRef<HTMLAudioElement | null>(null);
+
+  function stopAll() {
+    playingRef.current = false;
+    setSfxMuted(true);
+    setPlaying(false);
+
+    if (sourceRef.current) {
+      try {
+        sourceRef.current.stop();
+        sourceRef.current.disconnect();
+      } catch {
+        // Abaikan
+      }
+      sourceRef.current = null;
+    }
+    if (fallbackAudioRef.current) {
+      fallbackAudioRef.current.pause();
+    }
+  }
 
   useEffect(() => {
     return () => {
-      if (audioRef.current) {
-        audioRef.current.pause();
+      stopAll();
+      if (ctxRef.current) {
+        ctxRef.current.close().catch(() => {});
       }
     };
   }, []);
 
   async function toggleAudio() {
-    const el = audioRef.current;
-    if (!el) return;
-
-    if (playing) {
-      el.pause();
-      setSfxMuted(true);
-      setPlaying(false);
+    if (playingRef.current) {
+      stopAll();
       return;
     }
 
+    playingRef.current = true;
     setSfxMuted(false);
-    el.volume = 0.25;
+    setPlaying(true);
+
     try {
-      await el.play();
-      setPlaying(true);
+      const AudioCtx =
+        window.AudioContext ||
+        (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+
+      if (!ctxRef.current) {
+        ctxRef.current = new AudioCtx();
+      }
+      const ctx = ctxRef.current;
+      if (ctx.state === "suspended") {
+        await ctx.resume();
+      }
+
+      if (!bufferRef.current) {
+        const res = await fetch("/jungle.ogg");
+        if (!res.ok) throw new Error("Audio fetch failed");
+        const arr = await res.arrayBuffer();
+        const decoded = await ctx.decodeAudioData(arr);
+        bufferRef.current = buildSeamlessLoopBuffer(ctx, decoded);
+      }
+
+      if (!playingRef.current) return;
+
+      const source = ctx.createBufferSource();
+      source.buffer = bufferRef.current;
+      source.loop = true;
+
+      const gain = ctx.createGain();
+      gain.gain.setValueAtTime(0.001, ctx.currentTime);
+      gain.gain.linearRampToValueAtTime(0.32, ctx.currentTime + 0.6);
+
+      source.connect(gain);
+      gain.connect(ctx.destination);
+      source.start(0);
+
+      sourceRef.current = source;
+      gainRef.current = gain;
     } catch {
-      setPlaying(false);
+      // Fallback ke HTML5 audio jika browser tidak mendukung decodeAudioData untuk .ogg
+      if (!playingRef.current) return;
+      const el = fallbackAudioRef.current;
+      if (el) {
+        el.volume = 0.28;
+        el.play().catch(() => {
+          stopAll();
+        });
+      } else {
+        stopAll();
+      }
     }
   }
 
   return (
     <>
-      <audio ref={audioRef} src="/jungle.ogg" loop preload="auto" />
+      <audio ref={fallbackAudioRef} src="/jungle.ogg" loop preload="none" />
 
       {compact ? (
         <button
