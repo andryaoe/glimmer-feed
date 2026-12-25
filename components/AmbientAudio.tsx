@@ -2,73 +2,51 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Volume2, VolumeX } from "lucide-react";
-import { playAmbientChord, setSfxMuted } from "@/lib/sound-fx";
+import { setSfxMuted } from "@/lib/sound-fx";
 
 export default function AmbientAudio({ compact = false }: { compact?: boolean }) {
   const [playing, setPlaying] = useState(false);
   const audioRef = useRef<HTMLAudioElement | null>(null);
-  const fallbackTimerRef = useRef<NodeJS.Timeout | null>(null);
 
   useEffect(() => {
     return () => {
-      if (fallbackTimerRef.current) clearInterval(fallbackTimerRef.current);
       if (audioRef.current) {
         audioRef.current.pause();
       }
     };
   }, []);
 
-  function startFallbackAmbient() {
-    playAmbientChord();
-    if (fallbackTimerRef.current) clearInterval(fallbackTimerRef.current);
-    fallbackTimerRef.current = setInterval(() => {
-      playAmbientChord();
-    }, 3600);
-  }
-
   async function toggleAudio() {
+    const el = audioRef.current;
+    if (!el) return;
+
     if (playing) {
-      if (fallbackTimerRef.current) {
-        clearInterval(fallbackTimerRef.current);
-        fallbackTimerRef.current = null;
-      }
-      if (audioRef.current) {
-        audioRef.current.pause();
-      }
+      el.pause();
       setSfxMuted(true);
       setPlaying(false);
       return;
     }
 
     setSfxMuted(false);
-    setPlaying(true);
-
-    const el = audioRef.current;
-    if (el) {
-      el.volume = 0.45;
-      try {
-        await el.play();
-        return;
-      } catch {
-        // Jika browser (misal iOS Safari) menolak .ogg, otomatis jatuh ke Web Audio lembut
-        startFallbackAmbient();
-        return;
-      }
+    el.volume = 0.25;
+    try {
+      await el.play();
+      setPlaying(true);
+    } catch {
+      setPlaying(false);
     }
-
-    startFallbackAmbient();
   }
 
   return (
     <>
-      <audio ref={audioRef} src="/forest.ogg" loop preload="none" />
+      <audio ref={audioRef} src="/forest.ogg" loop preload="auto" />
 
       {compact ? (
         <button
           type="button"
           onClick={toggleAudio}
-          title={playing ? "Mute forest audio & SFX" : "Play calm forest audio & SFX"}
-          aria-label={playing ? "Mute forest audio & SFX" : "Play calm forest audio & SFX"}
+          title={playing ? "Mute forest audio" : "Play forest audio"}
+          aria-label={playing ? "Mute forest audio" : "Play forest audio"}
           className={`w-8 h-8 rounded-full flex items-center justify-center backdrop-blur-md transition ${
             playing
               ? "bg-amber-300 text-neutral-950 shadow-md shadow-amber-400/20"
