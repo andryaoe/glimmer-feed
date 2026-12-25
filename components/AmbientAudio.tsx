@@ -39,14 +39,14 @@ export default function AmbientAudio({ compact = false }: { compact?: boolean })
 
   return (
     <>
-      <audio ref={audioRef} src="/forest.ogg" loop preload="auto" />
+      <audio ref={audioRef} src="/jungle.ogg" loop preload="auto" />
 
       {compact ? (
         <button
           type="button"
           onClick={toggleAudio}
-          title={playing ? "Mute forest audio" : "Play forest audio"}
-          aria-label={playing ? "Mute forest audio" : "Play forest audio"}
+          title={playing ? "Mute jungle audio" : "Play jungle audio"}
+          aria-label={playing ? "Mute jungle audio" : "Play jungle audio"}
           className={`w-8 h-8 rounded-full flex items-center justify-center backdrop-blur-md transition ${
             playing
               ? "bg-amber-300 text-neutral-950 shadow-md shadow-amber-400/20"
@@ -67,7 +67,7 @@ export default function AmbientAudio({ compact = false }: { compact?: boolean })
         >
           {playing ? <Volume2 className="w-5 h-5 shrink-0" /> : <VolumeX className="w-5 h-5 shrink-0" />}
           <span className="hidden lg:inline">
-            {playing ? "Forest Audio: On" : "Forest Audio: Off"}
+            {playing ? "Jungle Audio: On" : "Jungle Audio: Off"}
           </span>
         </button>
       )}
